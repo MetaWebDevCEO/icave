@@ -44,7 +44,7 @@ export function PlatformShell({
   }, [currentUserId]);
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-950 dark:bg-black dark:text-zinc-50 overflow-x-hidden">
+    <div className="min-h-screen bg-zinc-100 text-zinc-950 dark:bg-black dark:text-zinc-50 overflow-x-hidden">
       <Sidebar
         sections={sections}
         open={sidebarOpen}
@@ -52,7 +52,9 @@ export function PlatformShell({
         userLabel={currentUserEmail}
       />
 
-      <div className="md:pl-64 w-full min-w-0">
+      {/* El panel lateral queda "inset" (12px de margen + 256px de ancho),
+          por eso el contenido inicia a 17.5rem en pantallas medianas. */}
+      <div className="w-full min-w-0 md:pl-[17.5rem]">
         <button
           type="button"
           aria-label="Abrir menú"

@@ -1,51 +1,19 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   createClient as createSupabaseAdminClient,
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
-import { resolveRoleForUser, type UserRole } from "@/lib/platform-roles";
-import type {
-  ActividadDiariaRow,
-  ActividadesCatalogos,
-} from "@/app/platform/actividades-diarias/tipos";
+import { resolveRoleForUser } from "@/lib/platform-roles";
+import { PlatformShell } from "@/app/platform/platform-shell";
+import { buildActividadesSections } from "./sections";
+import type { ActividadesCatalogos } from "@/app/platform/actividades-diarias/tipos";
 import { SupervisorView } from "@/app/platform/actividades-diarias/supervisor/supervisor-view";
-import { RevisorTabla } from "@/app/platform/actividades-diarias/revisor/revisor-tabla";
+import { ActivityEntryPanel } from "@/app/platform/actividades-diarias/activity-entry-panel";
+import { ActivityRecordsList } from "@/app/platform/actividades-diarias/activity-records-list";
+import { fetchActivityRecords } from "@/app/platform/actividades-diarias/activity-records";
 
 export const dynamic = "force-dynamic";
-
-const ROW_SELECT =
-  "*, puesto(nombre), turno(nombre), tipo(clave, descripcion), area(nombre), tipo_actividad(nombre), actividad(nombre)";
-
-async function fetchActividades(
-  supabase: SupabaseClient,
-  admin: SupabaseClient | null,
-  role: UserRole,
-  userId: string
-): Promise<ActividadDiariaRow[]> {
-  const build = (client: SupabaseClient) => {
-    const base = client.from("actividades_diarias").select(ROW_SELECT);
-    const filtered = role === "revisor" ? base : base.eq("user_id", userId);
-    return filtered
-      .order("fecha", { ascending: false })
-      .order("created_at", { ascending: false });
-  };
-
-  // Una respuesta vacía por RLS no es un error; para revisores usamos el
-  // cliente de servidor después de resolver el rol para poder leer todos.
-  let res =
-    role === "revisor" && admin
-      ? await build(admin)
-      : await build(supabase);
-  if ((res.error || !res.data || (role === "revisor" && res.data.length === 0)) && admin) {
-    res = await build(admin);
-  }
-  if (res.error) {
-    console.error("[actividades-diarias] No se pudieron cargar los registros:", res.error.message);
-  }
-  return (res.data ?? []) as unknown as ActividadDiariaRow[];
-}
 
 async function fetchCatalogos(client: SupabaseClient): Promise<ActividadesCatalogos> {
   const [puestos, turnos, tipos, areas, tiposActividad, actividades, asignaciones, tiposArea] =
@@ -107,38 +75,52 @@ export default async function ActividadesDiariasPage() {
         })
       : null;
 
-  const rows = await fetchActividades(supabase, admin, role, user.id);
-  const catalogos =
-    role === "revisor" ? null : await fetchCatalogos(admin ?? supabase);
+  const [catalogos, rows] = await Promise.all([
+    fetchCatalogos(admin ?? supabase),
+    fetchActivityRecords({
+      supabase,
+      admin,
+      userId: user.id,
+      classification: "diaria",
+    }),
+  ]);
+
+  const sections = buildActividadesSections(role);
 
   return (
-    <div className="min-h-screen bg-[#f4f5f7] font-sans text-[#141414]">
-      <main className="mx-auto w-full max-w-6xl px-6 py-10">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <PlatformShell
+      sections={sections}
+      currentUserId={user.id}
+      currentUserEmail={user.email ?? undefined}
+    >
+      <div className="mx-auto w-full max-w-6xl px-2 py-4 md:px-6 md:py-6">
+        <div className="mb-7 flex flex-col gap-5 border-b border-[#e7eaf0] pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <Link
-              href="/platform"
-              className="text-sm font-medium text-[#0f766e] hover:underline"
-            >
-              ← Volver al muro
-            </Link>
-            <h1 className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[#141414]">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7c8595]">
+              Módulo de actividades
+            </p>
+            <h1 className="text-[30px] font-semibold tracking-[-0.04em] text-[#172033]">
               Actividades diarias
             </h1>
-            <p className="mt-1 text-[15px] text-[#5f6775]">
-              {role === "revisor"
-                ? "Revisa y descarga las actividades enviadas por los supervisores."
-                : "Registra tus actividades del día y adjunta un PDF si lo necesitas."}
+            <p className="mt-1.5 max-w-xl text-[14px] leading-6 text-[#707a8d]">
+              Consulta las actividades diarias que has registrado. Puedes agregar una nueva desde
+              el formulario lateral.
             </p>
           </div>
+          <ActivityEntryPanel
+            title="Nueva actividad diaria"
+            description="Captura los datos del turno una vez y agrega todas las actividades realizadas. Cada actividad lleva su propio PDF."
+            buttonLabel="Registrar actividad"
+          >
+            <SupervisorView userId={user.id} catalogos={catalogos} />
+          </ActivityEntryPanel>
         </div>
 
-        {role === "revisor" || !catalogos ? (
-          <RevisorTabla rows={rows} />
-        ) : (
-          <SupervisorView userId={user.id} rows={rows} catalogos={catalogos} />
-        )}
-      </main>
-    </div>
+        <ActivityRecordsList
+          rows={rows}
+          emptyDescription="Cuando registres una actividad diaria, aparecerá aquí con su fecha, detalles y PDF adjunto."
+        />
+      </div>
+    </PlatformShell>
   );
 }

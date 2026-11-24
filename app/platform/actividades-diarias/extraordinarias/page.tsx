@@ -1,14 +1,19 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   createClient as createSupabaseAdminClient,
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
+import { resolveRoleForUser } from "@/lib/platform-roles";
+import { PlatformShell } from "@/app/platform/platform-shell";
+import { buildActividadesSections } from "../sections";
 import {
   ExtraordinariasForm,
   type ExtraordinariasCatalogos,
 } from "@/app/platform/actividades-diarias/extraordinarias/extraordinarias-form";
+import { ActivityEntryPanel } from "@/app/platform/actividades-diarias/activity-entry-panel";
+import { ActivityRecordsList } from "@/app/platform/actividades-diarias/activity-records-list";
+import { fetchActivityRecords } from "@/app/platform/actividades-diarias/activity-records";
 
 export const dynamic = "force-dynamic";
 
@@ -53,30 +58,52 @@ export default async function ActividadesExtraordinariasPage() {
         })
       : null;
 
-  const catalogos = await fetchCatalogos(admin ?? supabase);
+  const [catalogos, rows] = await Promise.all([
+    fetchCatalogos(admin ?? supabase),
+    fetchActivityRecords({
+      supabase,
+      admin,
+      userId: user.id,
+      classification: "extraordinaria",
+    }),
+  ]);
+  const role = await resolveRoleForUser(supabase, user.id, { email: user.email ?? null });
+  const sections = buildActividadesSections(role);
 
   return (
-    <div className="min-h-screen bg-[#f4f5f7] font-sans text-[#141414]">
-      <main className="mx-auto w-full max-w-6xl px-6 py-10">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <PlatformShell
+      sections={sections}
+      currentUserId={user.id}
+      currentUserEmail={user.email ?? undefined}
+    >
+      <div className="mx-auto w-full max-w-6xl px-2 py-4 md:px-6 md:py-6">
+        <div className="mb-7 flex flex-col gap-5 border-b border-[#e7eaf0] pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <Link
-              href="/platform/actividades-diarias"
-              className="text-sm font-medium text-[#0f766e] hover:underline"
-            >
-              ← Volver a Actividades diarias
-            </Link>
-            <h1 className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-[#141414]">
-              Actividades Extraordinarias
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7c8595]">
+              Módulo de actividades
+            </p>
+            <h1 className="text-[30px] font-semibold tracking-[-0.04em] text-[#172033]">
+              Otras Actividades
             </h1>
-            <p className="mt-1 text-[15px] text-[#5f6775]">
-              Registra las actividades extraordinarias del día y adjunta un PDF si lo necesitas.
+            <p className="mt-1.5 max-w-xl text-[14px] leading-6 text-[#707a8d]">
+              Consulta tus actividades extraordinarias registradas y agrega nuevos reportes desde
+              el formulario lateral.
             </p>
           </div>
+          <ActivityEntryPanel
+            title="Nueva otra actividad"
+            description="Captura los datos del turno una vez y agrega cada actividad extraordinaria. Los datos del turno se conservan entre capturas."
+            buttonLabel="Registrar actividad"
+          >
+            <ExtraordinariasForm catalogos={catalogos} userId={user.id} />
+          </ActivityEntryPanel>
         </div>
 
-        <ExtraordinariasForm catalogos={catalogos} userId={user.id} />
-      </main>
-    </div>
+        <ActivityRecordsList
+          rows={rows}
+          emptyDescription="Cuando registres una actividad extraordinaria, aparecerá aquí con su fecha, detalles y PDF adjunto."
+        />
+      </div>
+    </PlatformShell>
   );
 }

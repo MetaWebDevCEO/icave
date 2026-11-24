@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { sileo } from "sileo";
 import { createClient } from "@/utils/supabase/client";
 import { maxSubmissionSizeBytes } from "@/lib/submission-files";
-import { Upload, CheckCircle } from "@/components/ui/icons";
+import { formatCalendarDateShort } from "@/lib/calendar-date";
+import { ChevronRight, Upload } from "@/components/ui/icons";
 import { attachActividadDiariaPdf } from "@/app/platform/actividades-diarias/supervisor/actions";
 import { ACTIVIDADES_BUCKET } from "@/app/platform/actividades-diarias/tipos";
 import { saveActividadExtraordinaria } from "@/app/platform/actividades-diarias/extraordinarias/actions";
+import { ActivityConfirmation } from "@/app/platform/actividades-diarias/activity-confirmation";
 
 const MAX_SIZE = maxSubmissionSizeBytes();
 
@@ -302,7 +304,7 @@ export type ExtraordinariasCatalogos = {
 };
 
 const inputClass =
-  "h-10 w-full rounded-lg border border-[#d9dee7] bg-white px-3 text-sm text-[#141414] outline-none transition-colors placeholder:text-[#9aa1ad] focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/15";
+  "h-10 w-full rounded-lg border border-[#d9dee7] bg-white px-3 text-sm text-[#141414] outline-none transition-colors placeholder:text-[#9aa1ad] focus:border-[#003373] focus:ring-2 focus:ring-[#003373]/15";
 const labelClass = "text-sm font-medium text-[#2b2926]";
 
 function todayYmd() {
@@ -335,6 +337,7 @@ export function ExtraordinariasForm({
   const [respuestasCampos, setRespuestasCampos] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [step, setStep] = useState<"form" | "confirm">("form");
 
   // Subcategorías disponibles según la categoría elegida.
   const subcategorias =
@@ -386,7 +389,7 @@ export function ExtraordinariasForm({
     setFile(picked);
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
 
@@ -427,6 +430,11 @@ export function ExtraordinariasForm({
       return;
     }
 
+    setStep("confirm");
+  };
+
+  const handleConfirm = async () => {
+    if (submitting) return;
     setSubmitting(true);
     let toastId: string | null = null;
     let recordSaved = false;
@@ -489,23 +497,21 @@ export function ExtraordinariasForm({
       }
 
       sileo.success({
-        title: savedId ? "Registro actualizado" : "Registro guardado",
+        title: savedId ? "Actividad actualizada" : "Actividad guardada",
         description: file
-          ? "El registro extraordinario y su PDF se guardaron correctamente."
-          : "El registro extraordinario se guardó correctamente.",
+          ? "La actividad extraordinaria y su PDF se guardaron. Puedes capturar la siguiente actividad del turno."
+          : "La actividad extraordinaria se guardó. Puedes capturar la siguiente actividad del turno.",
       });
       setSavedId(null);
-      setFecha(todayYmd());
-      setIdPuesto("");
-      setIdTurno("");
-      setIdTipo("");
-      setIdArea("");
+      // Conservamos los datos del turno para no volver a capturarlos.
+      // Solo limpiamos los campos propios de cada actividad.
       setCategoria("");
       setSubcategoria("");
       setActividad("");
       setRespuestasCampos({});
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
+      setStep("form");
       router.refresh();
     } catch (error) {
       if (toastId) sileo.dismiss(toastId);
@@ -523,13 +529,48 @@ export function ExtraordinariasForm({
     }
   };
 
-  return (
-    <section className="rounded-[1.75rem] border border-[#e6e8ec] bg-white p-6 shadow-[0_1px_2px_rgba(20,20,20,0.04)] sm:p-8">
-      <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-[#141414]">
-        Nuevo registro
-      </h2>
+  if (step === "confirm") {
+    return (
+      <ActivityConfirmation
+        items={[
+          { label: "Fecha", value: formatCalendarDateShort(fecha) },
+          {
+            label: "Puesto",
+            value: catalogos.puestos.find((option) => String(option.id_puesto) === idPuesto)?.nombre ?? "—",
+          },
+          {
+            label: "Turno",
+            value: catalogos.turnos.find((option) => String(option.id_turno) === idTurno)?.nombre ?? "—",
+          },
+          {
+            label: "Puesto de trabajo",
+            value:
+              catalogos.tipos.find((option) => String(option.id_tipo) === idTipo)?.descripcion?.trim() ||
+              catalogos.tipos.find((option) => String(option.id_tipo) === idTipo)?.clave ||
+              "—",
+          },
+          {
+            label: "Área",
+            value: catalogos.areas.find((option) => String(option.id_area) === idArea)?.nombre || "No aplica",
+          },
+          { label: "Categoría", value: categoria || "—" },
+          { label: "Subcategoría", value: subcategoria || "No aplica" },
+          { label: "Actividad", value: actividadSeleccionada || "—" },
+          ...camposVisibles.map((campo) => ({
+            label: campo.nombre,
+            value: respuestasCampos[campo.nombre] || "—",
+          })),
+          { label: "Adjunto PDF", value: file?.name ?? "Sin archivo adjunto" },
+        ]}
+        onBack={() => setStep("form")}
+        onConfirm={handleConfirm}
+        submitting={submitting}
+      />
+    );
+  }
 
-      <form className="mt-6 grid gap-5" onSubmit={handleSubmit}>
+  return (
+    <form className="grid gap-4" onSubmit={handleSubmit}>
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="grid gap-2">
             <label className={labelClass} htmlFor="puesto">
@@ -571,7 +612,7 @@ export function ExtraordinariasForm({
           </div>
           <div className="grid gap-2">
             <label className={labelClass} htmlFor="tipo">
-              Tipo <span className="text-[#d64545]">*</span>
+              Puesto de Trabajo <span className="text-[#d64545]">*</span>
             </label>
             <select
               id="tipo"
@@ -676,9 +717,9 @@ export function ExtraordinariasForm({
         </div>
 
         {categoria && (
-          <section className="rounded-2xl border border-[#dce9e7] bg-[#f7fbfa] p-5 sm:p-6">
+          <section className="rounded-2xl border border-[#dce5f3] bg-[#f7f9fd] p-5 sm:p-6">
             <div className="mb-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0f766e]">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#003373]">
                 Detalle de la actividad
               </p>
               <h3 className="mt-1 text-base font-semibold text-[#141414]">
@@ -686,7 +727,7 @@ export function ExtraordinariasForm({
               </h3>
             </div>
             {(actividades.length > 0 || camposVisibles.length > 0) && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {actividades.length > 0 && (
                   <div className="grid gap-2">
                     <label className={labelClass} htmlFor="actividad">
@@ -749,7 +790,7 @@ export function ExtraordinariasForm({
         {/* Adjunto PDF al final */}
         <div className="grid gap-2">
           <label className={labelClass}>Adjunto (PDF)</label>
-          <label className="group flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[#d9dee7] bg-[#fafbfc] px-4 py-4 transition-colors hover:border-[#0f766e]/50 hover:bg-[#f4f5f7]">
+          <label className="group flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[#d9dee7] bg-[#fafbfc] px-4 py-4 transition-colors hover:border-[#003373]/40 hover:bg-[#f4f7fc]">
             <input
               ref={fileRef}
               type="file"
@@ -757,7 +798,7 @@ export function ExtraordinariasForm({
               className="hidden"
               onChange={(e) => handleFile(e.target.files)}
             />
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0f766e]/10 text-[#0f766e]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eaf0fb] text-[#003373]">
               <Upload size={18} />
             </span>
             <span className="min-w-0">
@@ -777,13 +818,12 @@ export function ExtraordinariasForm({
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0f766e] px-5 text-sm font-medium text-white transition-colors hover:bg-[#0b5c56] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#003373] px-5 text-sm font-medium text-white transition-colors hover:bg-[#0A4A9E] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <CheckCircle size={16} />
-            {submitting ? "Guardando…" : "Guardar registro"}
+            <ChevronRight size={16} />
+            Continuar a confirmar
           </button>
         </div>
       </form>
-    </section>
   );
 }

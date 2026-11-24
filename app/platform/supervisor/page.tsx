@@ -209,6 +209,7 @@ export default async function SupervisorDashboardPage() {
         selectedMonth={selectedYm}
         diasRestantes={diasRestantes}
         tareasFaltantes={tareasFaltantes}
+        totalDays={lastDay}
         loginAlert={loginAlert}
       />
     </PlatformShell>

@@ -5,33 +5,24 @@ import type { UserRole } from "@/lib/platform-roles";
 
 export function ModulosGrid({ role }: { role: UserRole }) {
   return (
-    <div className="space-y-7">
-      <ClassroomSection title="Módulos">
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {MURO_MODULOS.map((m) => (
-            <ModuloCard key={m.id} modulo={m} role={role} />
-          ))}
+    <section className="flex h-full flex-col rounded-2xl border border-white bg-white px-6 py-4 shadow-[0_1px_2px_rgba(20,20,20,0.03)]">
+      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#141414]">
+            Módulos disponibles
+          </h2>
+          <p className="text-xs text-[#8b93a1]">Selecciona el módulo al que deseas acceder.</p>
         </div>
-      </ClassroomSection>
-    </div>
-  );
-}
-
-function ClassroomSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-[2rem] border border-white bg-white px-8 py-7 shadow-[0_1px_2px_rgba(20,20,20,0.03)] sm:px-10 sm:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#141414]">
-          {title}
-        </h2>
+        <span className="rounded-full bg-[#EAF0FB] px-3 py-1 text-xs font-medium text-[#003373]">
+          {MURO_MODULOS.length} módulos
+        </span>
       </div>
-      <div className="mt-6">{children}</div>
+
+      <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
+        {MURO_MODULOS.map((m) => (
+          <ModuloCard key={m.id} modulo={m} role={role} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -42,7 +33,7 @@ function ModuloCard({ modulo, role }: { modulo: MuroModulo; role: UserRole }) {
     <Link
       href={href}
       aria-label={`Acceder a ${modulo.nombre}`}
-      className="group relative flex aspect-[4/3] w-full overflow-hidden rounded-[1.75rem] border border-[#d9dee7] transition-all duration-200 hover:-translate-y-1 hover:border-[#c9cfdc] hover:shadow-[0_18px_60px_rgba(3,47,108,0.22)]"
+      className="group relative flex min-h-0 w-full overflow-hidden rounded-xl border border-[#d9dee7] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#c9cfdc] hover:shadow-[0_12px_40px_rgba(3,47,108,0.22)]"
     >
       {modulo.bannerImage ? (
         <Image
@@ -50,7 +41,7 @@ function ModuloCard({ modulo, role }: { modulo: MuroModulo; role: UserRole }) {
           alt={`Portada de ${modulo.nombre}`}
           fill
           priority
-          sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+          sizes="(max-width: 640px) 100vw, 50vw"
           className="object-cover transition-transform duration-300 group-hover:scale-105"
         />
       ) : (
@@ -62,20 +53,24 @@ function ModuloCard({ modulo, role }: { modulo: MuroModulo; role: UserRole }) {
         />
       )}
 
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(6,10,22,0.05)_0%,rgba(6,10,22,0.35)_55%,rgba(6,10,22,0.82)_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,51,115,0.15)_0%,rgba(0,51,115,0.55)_55%,rgba(8,26,51,0.9)_100%)]" />
 
       {modulo.estado === "proximamente" && (
-        <span className="absolute right-5 top-5 z-10 rounded-full bg-white/15 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-white backdrop-blur-sm">
+        <span className="absolute right-3 top-3 z-10 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white backdrop-blur-sm">
           Próximamente
         </span>
       )}
 
-      <div className="relative z-10 flex h-full w-full flex-col justify-end px-9 pb-8 pt-10 sm:px-10">
-        <div className="text-[30px] font-semibold leading-tight tracking-[-0.03em] text-white drop-shadow-sm sm:text-[34px]">
+      <div className="relative z-10 flex h-full w-full flex-col justify-end px-5 pb-4 pt-6">
+        <div className="text-[20px] font-semibold leading-tight tracking-[-0.02em] text-white drop-shadow-sm sm:text-[22px]">
           {modulo.nombre}
         </div>
-        <div className="mt-2 text-[15px] font-medium text-white/90 sm:text-[16px]">
+        <div className="mt-1 text-[12px] font-medium text-white/85 sm:text-[13px]">
           {modulo.subtitulo}
+        </div>
+        <div className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors group-hover:bg-white/25">
+          Abrir módulo
+          <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
         </div>
       </div>
     </Link>

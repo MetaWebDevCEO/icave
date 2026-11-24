@@ -32,6 +32,7 @@ export const MURO_MODULOS: MuroModulo[] = [
     subtitulo: "Administra y da seguimiento a las actividades.",
     href: { revisor: "/platform/revisor", usuario: "/platform/supervisor" },
     accent: "#032f6c",
+    bannerImage: "/gest.jpg",
     estado: "disponible",
   },
   {
@@ -39,7 +40,8 @@ export const MURO_MODULOS: MuroModulo[] = [
     nombre: "Actividades diarias",
     subtitulo: "Consulta y entrega tus actividades del día.",
     href: "/platform/actividades-diarias",
-    accent: "#0f766e",
+    accent: "#003373",
+    bannerImage: "/actdia.jpg",
     estado: "disponible",
   },
 ];

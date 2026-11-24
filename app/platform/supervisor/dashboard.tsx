@@ -42,6 +42,7 @@ type Props = {
   selectedMonth: string;
   diasRestantes: number;
   tareasFaltantes: number;
+  totalDays: number;
   loginAlert?: boolean;
 };
 
@@ -340,62 +341,107 @@ function StatusStackedBar({ data }: { data: { label: string; value: number; colo
   );
 }
 
-// ----- Widget de advertencia: cierre de mes y actividades sin entregar -----
+// ----- Widget de cierre de mes: anillo circular flotante (abajo a la derecha) -----
 function MonthlyDeadlineWidget({
   diasRestantes,
   tareasFaltantes,
   monthName,
+  totalDays,
 }: {
   diasRestantes: number;
   tareasFaltantes: number;
   monthName: string;
+  totalDays: number;
 }) {
-  const isDone = tareasFaltantes === 0;
-  const isUrgent = !isDone && diasRestantes <= 3;
-  const isSoon = !isDone && diasRestantes <= 7;
+  const [minimized, setMinimized] = useState(false);
 
-  const accent = isDone ? COLORS.completadas : isUrgent ? COLORS.vencidas : isSoon ? "#d97706" : "#0a0a0a";
+  // Semáforo únicamente por días que FALTAN para el cierre:
+  //  - verde: faltan más de 15 días
+  //  - amarillo: faltan de 6 a 15 días
+  //  - rojo: faltan 5 o menos
+  const isUrgent = diasRestantes <= 5;
+  const isSoon = !isUrgent && diasRestantes <= 15;
 
-  const message = isDone
-    ? "Tienes todas tus actividades del mes entregadas."
-    : isUrgent
-      ? "Quedan pocos días para el cierre. Entrega tus actividades pendientes cuanto antes."
-      : isSoon
-        ? "El mes está por cerrar. Sube tus actividades pendientes."
-        : "Aún tienes actividades por entregar este mes.";
+  const accent = isUrgent
+    ? COLORS.vencidas
+    : isSoon
+      ? COLORS.pendientes
+      : COLORS.completadas;
+
+  // El anillo representa el % de días que FALTAN del mes.
+  const pct = totalDays > 0 ? Math.min(100, Math.round((diasRestantes / totalDays) * 100)) : 0;
+  const size = minimized ? 56 : 72;
+  const stroke = minimized ? 6 : 8;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - pct / 100);
 
   return (
     <div
-      className="flex flex-col gap-4 rounded-xl bg-white p-4 ring-1 ring-inset ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-800 sm:flex-row sm:items-center sm:justify-between"
-      style={{ borderLeft: `4px solid ${accent}` }}
+      className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-2xl bg-[#003373] p-3 shadow-[0_10px_40px_-12px_rgba(0,51,115,0.6)] ring-1 ring-white/10 backdrop-blur"
+      title="Cierre de mes"
     >
-      <div className="flex items-center gap-6">
-        <div className="flex flex-col">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">
-            Días restantes
-          </span>
-          <span className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+      {/* Anillo circular */}
+      <div
+        className="relative shrink-0 cursor-pointer"
+        style={{ width: size, height: size }}
+        onClick={() => setMinimized((m) => !m)}
+      >
+        <svg width={size} height={size} className="-rotate-90">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="rgba(255,255,255,0.12)"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={accent}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            style={{ transition: "stroke-dashoffset 0.6s ease, stroke 0.3s ease" }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className={`font-bold leading-none text-white ${minimized ? "text-sm" : "text-xl"}`}>
             {diasRestantes}
           </span>
-          <span className="text-[11px] text-zinc-500">Cierre de {monthName}</span>
-        </div>
-
-        <div className="h-12 w-px bg-zinc-200 dark:bg-zinc-800" />
-
-        <div className="flex flex-col">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-zinc-500">
-            Sin entregar
-          </span>
-          <span className="text-3xl font-bold tracking-tight" style={{ color: accent }}>
-            {tareasFaltantes}
-          </span>
-          <span className="text-[11px] text-zinc-500">
-            {tareasFaltantes === 1 ? "actividad del mes" : "actividades del mes"}
-          </span>
+          {!minimized && (
+            <span className="text-[9px] uppercase tracking-wider text-zinc-400">días</span>
+          )}
         </div>
       </div>
 
-      <p className="max-w-xs text-xs text-zinc-600 dark:text-zinc-400">{message}</p>
+      {!minimized && (
+        <>
+          <div className="flex flex-col pr-1 leading-tight">
+            <span className="text-[10px] uppercase tracking-[0.18em] text-zinc-400">
+              Cierre
+            </span>
+            <span className="text-sm font-semibold capitalize text-white">
+              {monthName.split(" ")[0]}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMinimized(true)}
+            aria-label="Minimizar widget"
+            className="shrink-0 rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -496,6 +542,7 @@ export function SupervisorDashboard({
   selectedMonth,
   diasRestantes,
   tareasFaltantes,
+  totalDays,
   loginAlert,
 }: Props) {
   const [showLoginAlert, setShowLoginAlert] = useState(Boolean(loginAlert));
@@ -545,6 +592,7 @@ export function SupervisorDashboard({
         diasRestantes={diasRestantes}
         tareasFaltantes={tareasFaltantes}
         monthName={monthName}
+        totalDays={totalDays}
       />
 
       {/* Fila 1: 3 KPI cards pequeñas */}

@@ -106,7 +106,7 @@ export function RevisorTabla({ rows }: { rows: ActividadDiariaRow[] }) {
                             href={pdfBase}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 text-[#0f766e] hover:underline"
+                            className="inline-flex items-center gap-1.5 text-[#003373] hover:text-[#0A4A9E] hover:underline"
                           >
                             <FileText size={15} />
                             Ver
