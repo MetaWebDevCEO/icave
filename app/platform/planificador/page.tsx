@@ -4,10 +4,10 @@ import { createClient } from "@/utils/supabase/server";
 import { createServiceClient } from "@/utils/supabase/service";
 import { redirect } from "next/navigation";
 import {
-  buildSections,
   getRoleFromUserRolesTable,
   type UserRole,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 
 function isSchemaMismatch(error: unknown) {
   if (!error) return false;
@@ -61,7 +61,11 @@ async function fetchPlannerAssignments(role: UserRole, userEmail: string) {
   }
 }
 
-export default async function PlanificadorPage() {
+export default async function PlanificadorPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -91,7 +95,7 @@ export default async function PlanificadorPage() {
   }
 
   const userEmail = (user.email ?? "").trim().toLowerCase();
-  const sections = buildSections(role);
+  const sections = sectionsForContext(role, normalizeModuleContext((await searchParams)?.from));
   const assignments = await fetchPlannerAssignments(role, userEmail);
 
   return (

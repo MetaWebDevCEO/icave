@@ -6,9 +6,9 @@ import { redirect } from "next/navigation";
 import { UsersTable } from "@/app/platform/settings/usuarios/users-table";
 import {
   strongCheckIsRevisor,
-  buildSections,
   type UserRole,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 import { isSchemaMismatchPostgres } from "@/lib/submission-files";
 import {
   safeListUsers,
@@ -244,10 +244,15 @@ function normalizeAssignableRoleCode(value: unknown): string | null {
   return v;
 }
 
-export default async function UsuariosPage() {
+export default async function UsuariosPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const from = normalizeModuleContext((await searchParams)?.from);
 
   if (
     !url ||
@@ -294,7 +299,7 @@ export default async function UsuariosPage() {
           encodeURIComponent("Esta sección es sólo para revisores.")
       );
     }
-    sections = buildSections(currentRole);
+    sections = sectionsForContext(currentRole, from);
   } catch (e) {
     const digest = (e as { digest?: unknown }).digest;
     if (typeof digest === "string") {
@@ -310,7 +315,7 @@ export default async function UsuariosPage() {
       );
     }
     currentRole = "usuario";
-    sections = buildSections("revisor");
+    sections = sectionsForContext("revisor", from);
   }
 
   let allUsersList: Array<{
@@ -1144,7 +1149,7 @@ export default async function UsuariosPage() {
     })
   );
 
-  const rolesShell = sections.length > 0 ? sections : buildSections("revisor");
+  const rolesShell = sections.length > 0 ? sections : sectionsForContext("revisor", from);
 
   return (
     <PlatformShell

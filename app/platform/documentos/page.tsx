@@ -4,9 +4,9 @@ import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import {
   resolveRoleForUser,
-  buildSections,
   type UserRole,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 import {
   createClient as createSupabaseAdminClient,
   type PostgrestError,
@@ -71,7 +71,11 @@ function deriveDisplayName(
     .replace(/\b\w/g, (l) => l.toUpperCase());
 }
 
-export default async function ArchiveroPage() {
+export default async function ArchiveroPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -90,12 +94,13 @@ export default async function ArchiveroPage() {
     redirect("/auth/login");
   }
 
+  const from = normalizeModuleContext((await searchParams)?.from);
   let sections: SidebarSection[] = [];
   try {
     const role: UserRole = await resolveRoleForUser(supabase, user.id);
-    sections = buildSections(role);
+    sections = sectionsForContext(role, from);
   } catch {
-    sections = buildSections("revisor");
+    sections = sectionsForContext("revisor", from);
   }
 
   const admin =

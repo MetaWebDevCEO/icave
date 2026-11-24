@@ -185,11 +185,14 @@ function SidebarImpl({
     let match: string | null = null;
     for (const section of sections) {
       for (const item of section.items) {
+        // El href puede incluir query (ej. "?from=actividades"); comparamos
+        // contra la ruta sin query para que el item siga marcándose activo.
+        const itemPath = item.href.split("?")[0];
         const isMatch =
-          pathname === item.href ||
-          (item.href !== "/platform" && pathname.startsWith(item.href));
+          pathname === itemPath ||
+          (itemPath !== "/platform" && pathname.startsWith(itemPath));
         if (!isMatch) continue;
-        if (!match || item.href.length > match.length) match = item.href;
+        if (!match || itemPath.length > match.length) match = item.href;
       }
     }
     return match;

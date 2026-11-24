@@ -9,11 +9,11 @@ import {
   type SupabaseClient,
 } from "@supabase/supabase-js";
 import {
-  buildSections,
   getRoleFromUserRolesTable,
   type UserRole,
   resolveRoleForUser,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 const AVATAR_BUCKET = "avatars";
 const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -217,7 +217,11 @@ async function uploadAvatarForUser(
   });
 }
 
-export default async function ConfiguracionPage() {
+export default async function ConfiguracionPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -356,7 +360,7 @@ export default async function ConfiguracionPage() {
     return uploadAvatarForUser(supabaseSrv, adminSrv, userSrv, avatarFile);
   }
 
-  const sections = buildSections(role);
+  const sections = sectionsForContext(role, normalizeModuleContext((await searchParams)?.from));
   const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
   const displayName = deriveDisplayName(user.email ?? undefined, metadata);
   const roleLabel = role === "revisor" ? "Revisor" : "Supervisor";

@@ -6,9 +6,9 @@ import { redirect } from "next/navigation";
 import { RolesTable } from "@/app/platform/settings/roles/roles-table";
 import {
   strongCheckIsRevisor,
-  buildSections,
   type UserRole,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 import { isSchemaMismatchPostgres } from "@/lib/submission-files";
 import {
   safeListUsers,
@@ -222,7 +222,11 @@ function normalizeAssignableRoleCode(value: unknown): string | null {
   return v;
 }
 
-export default async function RolesPage() {
+export default async function RolesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -260,6 +264,7 @@ export default async function RolesPage() {
   }
 
   let sections: SidebarSection[] = [];
+  const from = normalizeModuleContext((await searchParams)?.from);
   let currentRole: UserRole = "usuario";
   try {
     const strongCheck = await strongCheckIsRevisor(supabase, user.id, {
@@ -272,7 +277,7 @@ export default async function RolesPage() {
           encodeURIComponent("Esta sección es sólo para revisores.")
       );
     }
-    sections = buildSections(currentRole);
+    sections = sectionsForContext(currentRole, from);
   } catch (e) {
     const digest = (e as { digest?: unknown }).digest;
     if (typeof digest === "string") {
@@ -288,7 +293,7 @@ export default async function RolesPage() {
       );
     }
     currentRole = "usuario";
-    sections = buildSections("revisor");
+    sections = sectionsForContext("revisor", from);
   }
 
   let roleOptions: RoleOption[] = DEFAULT_ROLE_CODES.map((code) => ({
@@ -712,7 +717,7 @@ export default async function RolesPage() {
     })
   );
 
-  const rolesShell = sections.length > 0 ? sections : buildSections("revisor");
+  const rolesShell = sections.length > 0 ? sections : sectionsForContext("revisor", from);
 
   return (
     <PlatformShell

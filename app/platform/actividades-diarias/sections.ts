@@ -2,6 +2,14 @@ import type { SidebarSection } from "@/app/platform/components/sidebar";
 import { buildSections, MURO_ROUTE, type UserRole } from "@/lib/platform-roles";
 
 /**
+ * Valor del parámetro `?from=` que marca que el usuario navega desde este
+ * módulo. Las páginas compartidas (Chat, Reporte, Archivero, Calendario,
+ * Roles, Usuarios, Notificación, Configuración) lo usan para conservar el
+ * sidebar del módulo en lugar del de la plataforma.
+ */
+export const ACTIVIDADES_MODULE_CONTEXT = "actividades";
+
+/**
  * Secciones del sidebar para el módulo de actividades diarias.
  * Supervisores: su dashboard y los formularios de captura.
  * Revisores: dashboard global y el listado de actividades de supervisores.
@@ -14,21 +22,30 @@ export function buildActividadesSections(role: UserRole): SidebarSection[] {
   const items =
     role === "revisor"
       ? [
-          { title: "Muro", href: MURO_ROUTE },
           { title: "Dashboard", href: "/platform/actividades-diarias/dashboard" },
+          { title: "Muro", href: MURO_ROUTE },
           { title: "Act. Supervisores", href: "/platform/actividades-diarias/supervisores" },
         ]
       : [
-          { title: "Muro", href: MURO_ROUTE },
           { title: "Dashboard", href: "/platform/actividades-diarias/dashboard" },
+          { title: "Muro", href: MURO_ROUTE },
           { title: "Actividades Diarias", href: "/platform/actividades-diarias" },
           { title: "Otras Actividades", href: "/platform/actividades-diarias/extraordinarias" },
           { title: "Mis envíos", href: "/platform/actividades-diarias/envios" },
         ];
 
-  const shared = buildSections(role).filter(
-    (section) => section.title === "Herramientas" || section.title === "Setting",
-  );
+  // Anexamos las secciones compartidas "Herramientas" y "Setting" reutilizando
+  // las rutas por rol de la plataforma, pero marcando `?from=actividades` para
+  // que esas páginas conserven este menú en lugar del de gestión de actividades.
+  const shared = buildSections(role)
+    .filter((section) => section.title === "Herramientas" || section.title === "Setting")
+    .map((section) => ({
+      ...section,
+      items: section.items.map((item) => ({
+        ...item,
+        href: `${item.href}?from=${ACTIVIDADES_MODULE_CONTEXT}`,
+      })),
+    }));
 
   return [
     {

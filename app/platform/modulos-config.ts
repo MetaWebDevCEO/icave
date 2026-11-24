@@ -39,7 +39,10 @@ export const MURO_MODULOS: MuroModulo[] = [
     id: "actividades-diarias",
     nombre: "Actividades diarias",
     subtitulo: "Consulta y entrega tus actividades del día.",
-    href: "/platform/actividades-diarias",
+    href: {
+      revisor: "/platform/actividades-diarias/dashboard",
+      usuario: "/platform/actividades-diarias/dashboard",
+    },
     accent: "#003373",
     bannerImage: "/actdia.jpg",
     estado: "disponible",

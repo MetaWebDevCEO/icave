@@ -2,10 +2,10 @@ import { PlatformShell } from "@/app/platform/platform-shell";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import {
-  buildSections,
   strongCheckIsRevisor,
   type UserRole,
 } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 import {
   deriveDisplayName,
   isMissingTableError,
@@ -44,7 +44,11 @@ function buildParticipant(
   };
 }
 
-export default async function ChatPage() {
+export default async function ChatPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
   if (
@@ -80,7 +84,7 @@ export default async function ChatPage() {
   } catch {
     role = "usuario";
   }
-  const sections = buildSections(role);
+  const sections = sectionsForContext(role, normalizeModuleContext((await searchParams)?.from));
 
   const admin = makeChatAdminClient();
   const client = admin ?? supabase;

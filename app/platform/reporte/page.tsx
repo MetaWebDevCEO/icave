@@ -1,7 +1,8 @@
 import { PlatformShell } from "@/app/platform/platform-shell";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
-import { buildSections, strongCheckIsRevisor, type UserRole } from "@/lib/platform-roles";
+import { strongCheckIsRevisor, type UserRole } from "@/lib/platform-roles";
+import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
 import {
   addMonths,
   currentMonthKeyUtc,
@@ -109,8 +110,8 @@ export default async function ReportePage({ searchParams }: { searchParams: Sear
     return redirect("/platform?error=" + encodeURIComponent("Esta sección es sólo para revisores."));
   }
 
-  const sections = buildSections(role);
   const sp = await searchParams;
+  const sections = sectionsForContext(role, normalizeModuleContext(sp.from));
   const options = closedMonthOptions();
   const selectedMonth = options.some((o) => o.value === firstParam(sp, "mes"))
     ? firstParam(sp, "mes")

@@ -4,7 +4,8 @@ import { createClient } from "@/utils/supabase/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { buildSections, resolveRoleForUser, type UserRole } from "@/lib/platform-roles";
+import { resolveRoleForUser, type UserRole } from "@/lib/platform-roles";
+import { sectionsForContext } from "@/app/platform/module-sections";
 import { formatCalendarDateShort } from "@/lib/calendar-date";
 
 type NotificacionRow = {
@@ -25,7 +26,13 @@ function normalizeEmail(value: string | null | undefined) {
  * Bandeja de notificaciones del usuario autenticado.
  * La comparten la ruta del supervisor y la del revisor.
  */
-export async function NotificacionesPage({ basePath }: { basePath: string }) {
+export async function NotificacionesPage({
+  basePath,
+  from,
+}: {
+  basePath: string;
+  from?: string | null;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -49,7 +56,7 @@ export async function NotificacionesPage({ basePath }: { basePath: string }) {
   } catch {
     role = "usuario";
   }
-  const sections: SidebarSection[] = buildSections(role);
+  const sections: SidebarSection[] = sectionsForContext(role, from);
 
   const admin =
     serviceKey && !serviceKey.includes("__REPLACE_ME__")
