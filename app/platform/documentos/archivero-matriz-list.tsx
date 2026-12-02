@@ -478,8 +478,8 @@ export function ArchiveroMatrizList(props: Props) {
         title: "Actividad eliminada",
         description:
           r.asignacionesEliminadas > 0
-            ? `Se eliminó la fila #${displayId}, la asignación creada y sus evidencias.`
-            : `La fila #${displayId} quedó vacía.`,
+            ? `Se eliminó la fila #${displayId}, la asignación y sus evidencias. Ya no aparece en la lista.`
+            : `La fila #${displayId} se eliminó y desapareció de la lista.`,
       });
       setDialog(null);
       router.refresh();
@@ -1314,7 +1314,7 @@ export function ArchiveroMatrizList(props: Props) {
                       title={
                         r.actividad.length === 0
                           ? "La fila ya está vacía"
-                          : `Eliminar la actividad de la fila #${r.displayId} (deja la fila vacía)`
+                          : `Eliminar la actividad de la fila #${r.displayId} (desaparece de la lista)`
                       }
                     >
                       <svg

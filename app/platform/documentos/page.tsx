@@ -168,7 +168,7 @@ export default async function ArchiveroPage({
   const safeRows: FilaMatriz[] = [];
   const matrizOptions: MatrizOpt[] = [];
   // Filas base del catálogo (1..64) + actividades nuevas agregadas después
-  // (id > 64), en orden ascendente.
+  // (id > 64), en orden ascendente. Las vacías / eliminadas no se listan.
   const filasExtra = [...byId.keys()]
     .filter((n) => n > BASE_MATRIZ_ROWS)
     .sort((a, b) => a - b);
@@ -176,9 +176,14 @@ export default async function ArchiveroPage({
     ...Array.from({ length: BASE_MATRIZ_ROWS }, (_, k) => k + 1),
     ...filasExtra,
   ];
+  let vacias = 0;
   for (const i of ordenFilas) {
     const row = byId.get(i);
-    const actividad = row?.actividad ?? "";
+    const actividad = (row?.actividad ?? "").trim();
+    if (!actividad) {
+      vacias += 1;
+      continue;
+    }
     safeRows.push({
       id: `matriz-${i}`,
       displayId: i,
@@ -189,9 +194,8 @@ export default async function ArchiveroPage({
     matrizOptions.push({ id: i, actividad });
   }
 
-  const total = safeRows.length;
-  const definidas = safeRows.filter((r) => r.actividad.length > 0).length;
-  const vacias = safeRows.filter((r) => r.actividad.length === 0).length;
+  const total = safeRows.length + vacias;
+  const definidas = safeRows.length;
 
   // ------------------------------------------------------------------
   // Supervisores para el diálogo "Asignar" (mismo criterio estricto que
