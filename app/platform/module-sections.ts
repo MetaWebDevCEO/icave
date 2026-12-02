@@ -20,9 +20,9 @@ export function normalizeModuleContext(value: unknown): string | null {
  * - `?from=actividades` → conserva el menú del módulo de Actividades diarias.
  * - cualquier otro valor → menú de la plataforma (gestión de actividades).
  *
- * Así, al abrir Chat, Reporte, Archivero, Calendario, Roles, Usuarios,
- * Notificación o Configuración desde el módulo de Actividades diarias, el
- * usuario no "salta" al menú de gestión de actividades.
+ * Así, al abrir Chat, Reporte, Calendario, Roles, Usuarios, Notificación o
+ * Configuración desde el módulo de Actividades diarias, el usuario no "salta"
+ * al menú de gestión de actividades. Matriz queda solo en ese menú.
  */
 export function sectionsForContext(
   role: UserRole,

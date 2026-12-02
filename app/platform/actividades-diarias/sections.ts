@@ -3,8 +3,8 @@ import { buildSections, MURO_ROUTE, type UserRole } from "@/lib/platform-roles";
 
 /**
  * Valor del parámetro `?from=` que marca que el usuario navega desde este
- * módulo. Las páginas compartidas (Chat, Reporte, Archivero, Calendario,
- * Roles, Usuarios, Notificación, Configuración) lo usan para conservar el
+ * módulo. Las páginas compartidas (Chat, Reporte, Calendario, Roles,
+ * Usuarios, Notificación, Configuración) lo usan para conservar el
  * sidebar del módulo en lugar del de la plataforma.
  */
 export const ACTIVIDADES_MODULE_CONTEXT = "actividades";
@@ -37,14 +37,17 @@ export function buildActividadesSections(role: UserRole): SidebarSection[] {
   // Anexamos las secciones compartidas "Herramientas" y "Setting" reutilizando
   // las rutas por rol de la plataforma, pero marcando `?from=actividades` para
   // que esas páginas conserven este menú en lugar del de gestión de actividades.
+  // Matriz (/platform/documentos) queda solo en gestión de actividades.
   const shared = buildSections(role)
     .filter((section) => section.title === "Herramientas" || section.title === "Setting")
     .map((section) => ({
       ...section,
-      items: section.items.map((item) => ({
-        ...item,
-        href: `${item.href}?from=${ACTIVIDADES_MODULE_CONTEXT}`,
-      })),
+      items: section.items
+        .filter((item) => !item.href.startsWith("/platform/documentos"))
+        .map((item) => ({
+          ...item,
+          href: `${item.href}?from=${ACTIVIDADES_MODULE_CONTEXT}`,
+        })),
     }));
 
   return [
