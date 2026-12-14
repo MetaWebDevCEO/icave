@@ -49,7 +49,17 @@ const getPriorityLabel = (p: string | null) => {
   return pl.charAt(0).toUpperCase() + pl.slice(1);
 };
 
-export default async function SupervisorDashboardPage() {
+function resolveMonth(raw: string | string[] | undefined, currentYm: string) {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return currentYm;
+  return value > currentYm ? currentYm : value;
+}
+
+export default async function SupervisorDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -80,13 +90,12 @@ export default async function SupervisorDashboardPage() {
 
   const sections = buildSections(role);
   const userEmail = (user.email ?? "").trim().toLowerCase();
+  const sp = await searchParams;
 
-  // -------------------------------------------------------------------
-  // Siempre mostramos el MES ACTUAL (no hay selector de mes)
-  // -------------------------------------------------------------------
   const now = new Date();
   const currentYm = ymKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
-  const selectedYm = currentYm;
+  const selectedYm = resolveMonth(sp.month, currentYm);
+  const isCurrentMonth = selectedYm === currentYm;
   const [selYear, selMonth] = selectedYm.split("-").map(Number);
 
   // Rango del mes seleccionado: día 1 00:00 UTC al último día 23:59:59 UTC
@@ -132,7 +141,7 @@ export default async function SupervisorDashboardPage() {
   // -------------------------------------------------------------------
   // Widget de advertencia: días restantes del mes y actividades sin entregar
   // -------------------------------------------------------------------
-  const diasRestantes = Math.max(0, lastDay - now.getUTCDate());
+  const diasRestantes = isCurrentMonth ? Math.max(0, lastDay - now.getUTCDate()) : 0;
   const tareasFaltantes = rows.filter((r) => {
     const status = (r.status ?? "").trim().toLowerCase();
     const entregada = status.includes("entreg");
@@ -142,7 +151,7 @@ export default async function SupervisorDashboardPage() {
   // Pop de bienvenida (solo cuando viene del login y hay pendientes)
   const jar = await cookies();
   const fromLogin = jar.get("icave_supervisor_login")?.value === "1";
-  const loginAlert = fromLogin && tareasFaltantes > 0;
+  const loginAlert = isCurrentMonth && fromLogin && tareasFaltantes > 0;
 
   // -------------------------------------------------------------------
   // Distribución por prioridad (del mes)
@@ -178,11 +187,11 @@ export default async function SupervisorDashboardPage() {
   }
 
   // -------------------------------------------------------------------
-  // Resumen mensual (últimos 6 meses para contexto/tendencia)
+  // Resumen mensual (6 meses hasta el seleccionado)
   // -------------------------------------------------------------------
   const months: { mes: string; total: number; completadas: number }[] = [];
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const d = new Date(Date.UTC(selYear, selMonth - 1 - i, 1));
     const key = ymKey(d);
     const monthRows = allRows.filter((r) => {
       const created = parseDate(r.created_at);
@@ -211,6 +220,7 @@ export default async function SupervisorDashboardPage() {
         tareasFaltantes={tareasFaltantes}
         totalDays={lastDay}
         loginAlert={loginAlert}
+        isCurrentMonth={isCurrentMonth}
       />
     </PlatformShell>
   );

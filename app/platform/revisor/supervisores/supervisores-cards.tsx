@@ -1,9 +1,8 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
+import { MonthSwitcher } from "@/components/ui/icave-analytics";
 
 export type SupervisorCardData = {
   id: string;
@@ -25,13 +24,6 @@ type Props = {
   monthOptions: MonthOption[];
 };
 
-/**
- * Ruta de detalle de un supervisor.
- *
- * La llave canónica debe ser el `id` del usuario porque es estable aunque el
- * correo cambie. Solo usamos `ghost:<email>` cuando el supervisor no existe en
- * auth/profiles y lo armamos desde asignaciones.
- */
 export function supervisorDetailHref(
   s: Pick<SupervisorCardData, "id" | "email">,
   monthValue: string
@@ -40,187 +32,129 @@ export function supervisorDetailHref(
   return `/platform/revisor/supervisores/${encodeURIComponent(key)}?month=${encodeURIComponent(monthValue)}`;
 }
 
-export function MonthFilter({ value, options }: { value: string; options: MonthOption[] }) {
-  const router = useRouter();
-
-  const onChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const next = e.target.value;
-    if (!next) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("month", next);
-    router.replace(url.toString(), { scroll: false });
-  };
-
-  return (
-    <div className="flex items-center gap-2">
-      <label
-        htmlFor="supervisores-month-filter"
-        className="text-xs font-medium text-zinc-600 uppercase tracking-wide whitespace-nowrap"
-      >
-        Mes
-      </label>
-      <select
-        id="supervisores-month-filter"
-        value={value}
-        onChange={onChange}
-        className="h-9 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-800 shadow-sm focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-200"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+export function MonthFilter({ value }: { value: string; options?: MonthOption[] }) {
+  return <MonthSwitcher selectedMonth={value} />;
 }
 
-function totalAsignaciones(s: SupervisorCardData["stats"]) {
-  return s.completadas + s.entregadas + s.pendientes;
+function totalAsignaciones(stats: SupervisorCardData["stats"]) {
+  return stats.completadas + stats.entregadas + stats.pendientes;
 }
 
-function progresoPorcentaje(s: SupervisorCardData["stats"]): number {
-  const total = totalAsignaciones(s);
+function avancePorcentaje(stats: SupervisorCardData["stats"]) {
+  const total = totalAsignaciones(stats);
   if (total <= 0) return 0;
-  const peso = s.completadas + s.entregadas * 0.5;
-  return Math.round((peso / total) * 100);
+  return Math.round((stats.completadas / total) * 100);
 }
 
-function progresoSegmentos(s: SupervisorCardData["stats"]) {
-  const total = totalAsignaciones(s);
-  if (total <= 0) {
-    return { completadas: 0, entregadas: 0 };
-  }
-
-  return {
-    completadas: (s.completadas / total) * 100,
-    entregadas: ((s.entregadas * 0.5) / total) * 100,
-  };
-}
-
-function StatPill({
+function StatCell({
   label,
   value,
-  colorHex,
+  accent,
 }: {
   label: string;
   value: number;
-  colorHex: string;
+  accent: string;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1 flex-1">
-      <div className="text-xl font-semibold leading-none" style={{ color: colorHex }}>
+    <div className="min-w-0 rounded-xl bg-[#f7f9fc] px-2.5 py-2 text-center dark:bg-zinc-900">
+      <p className="text-lg font-semibold tabular-nums leading-none" style={{ color: accent }}>
         {value}
-      </div>
-      <div
-        className="text-[10px] font-medium tracking-wide uppercase"
-        style={{ color: colorHex }}
-      >
+      </p>
+      <p className="mt-1 truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
         {label}
-      </div>
+      </p>
     </div>
   );
 }
 
 function SupervisorCard({ s, href }: { s: SupervisorCardData; href: string }) {
-  const pct = progresoPorcentaje(s.stats);
   const total = totalAsignaciones(s.stats);
-  const segmentos = progresoSegmentos(s.stats);
+  const avance = avancePorcentaje(s.stats);
+  const entregadasPct = total > 0 ? Math.round((s.stats.entregadas / total) * 100) : 0;
+  const completadasPct = total > 0 ? Math.round((s.stats.completadas / total) * 100) : 0;
 
   return (
     <Link
       href={href}
       aria-label={`Ver las tareas asignadas de ${s.displayName}`}
-      className="group bg-white rounded-xl shadow-sm border border-zinc-200/80 p-5 flex flex-col gap-4 hover:shadow-md hover:border-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 transition-all"
+      className="group flex flex-col gap-4 rounded-2xl border border-slate-200/60 bg-white p-4 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:border-[#9FC2FF]/70 hover:shadow-[0_14px_34px_rgba(0,51,115,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#003373]/30"
     >
       <div className="flex items-start gap-3">
-        <div className="flex-shrink-0">
-          <Avatar
-            src={s.avatarUrl}
-            alt={s.displayName}
-            initials={s.displayName || (s.email ?? undefined)}
-            className="w-12 h-12 text-base ring-1 ring-zinc-200 dark:ring-zinc-200"
-          />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-zinc-900 text-sm truncate">
-            {s.displayName}
-          </h3>
-          <p className="text-xs text-zinc-500 truncate mt-0.5">
+        <Avatar
+          src={s.avatarUrl}
+          alt={s.displayName}
+          initials={s.displayName || (s.email ?? undefined)}
+          className="h-12 w-12 text-sm ring-2 ring-[#EAF0FB]"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="truncate text-sm font-semibold tracking-tight text-[#141414]">
+              {s.displayName}
+            </h3>
+            <span className="shrink-0 rounded-full bg-[#EAF0FB] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[#003373]">
+              {avance}%
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-[#5f6775]">
             {s.email ?? "Sin correo registrado"}
           </p>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            {total} asignaci{total === 1 ? "ón" : "ones"} totales
+          <p className="mt-1 text-[11px] text-slate-400">
+            {total} {total === 1 ? "asignación" : "asignaciones"} este mes
           </p>
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-zinc-600 uppercase tracking-wide">
-            Proceso
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-semibold uppercase tracking-[0.12em] text-slate-400">Avance</span>
+          <span className="font-semibold text-[#003373]">{s.stats.completadas}/{total}</span>
+        </div>
+        <div className="flex h-2 overflow-hidden rounded-full bg-[#EAF0FB]">
+          {completadasPct > 0 ? (
+            <span className="h-full bg-[#003373]" style={{ width: `${completadasPct}%` }} />
+          ) : null}
+          {entregadasPct > 0 ? (
+            <span className="h-full bg-[#009ADD]" style={{ width: `${entregadasPct}%` }} />
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-3 text-[10px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-1.5 w-1.5 rounded-full bg-[#003373]" /> Completadas
           </span>
-          <span className="text-[11px] font-semibold text-zinc-700">{pct}%</span>
-        </div>
-        <div className="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden">
-          <div className="flex h-full w-full">
-            {segmentos.entregadas > 0 ? (
-              <div
-                className="h-full transition-all"
-                style={{ width: `${segmentos.entregadas}%`, backgroundColor: "#7c3aed" }}
-              />
-            ) : null}
-            {segmentos.completadas > 0 ? (
-              <div
-                className="h-full transition-all"
-                style={{ width: `${segmentos.completadas}%`, backgroundColor: "#16a34a" }}
-              />
-            ) : null}
-          </div>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-1.5 w-1.5 rounded-full bg-[#009ADD]" /> Entregadas
+          </span>
         </div>
       </div>
 
-      <div className="flex items-start justify-between gap-2 pt-1 border-t border-zinc-100">
-        <StatPill label="Completadas" value={s.stats.completadas} colorHex="#16a34a" />
-        <div className="w-px h-10 bg-zinc-100" />
-        <StatPill label="Entregadas" value={s.stats.entregadas} colorHex="#7c3aed" />
-        <div className="w-px h-10 bg-zinc-100" />
-        <StatPill label="Pendientes" value={s.stats.pendientes} colorHex="#f59e0b" />
+      <div className="grid grid-cols-3 gap-2">
+        <StatCell label="Hechas" value={s.stats.completadas} accent="#003373" />
+        <StatCell label="Entregadas" value={s.stats.entregadas} accent="#009ADD" />
+        <StatCell label="Pendientes" value={s.stats.pendientes} accent="#5f6775" />
       </div>
 
-      <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-[11px] font-medium text-zinc-500 group-hover:text-zinc-900 transition-colors">
+      <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] font-semibold text-[#003373]">
         <span>Ver tareas del mes</span>
-        <svg
-          className="w-3.5 h-3.5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2}
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-        </svg>
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-[#EAF0FB] transition-transform group-hover:translate-x-0.5">
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </span>
       </div>
     </Link>
   );
 }
 
-export function SupervisoresCards({ supervisores, monthValue, monthOptions }: Props) {
+export function SupervisoresCards({ supervisores, monthValue }: Props) {
   if (supervisores.length === 0) {
     return (
       <div className="w-full space-y-4">
         <div className="flex justify-end">
-          <MonthFilter value={monthValue} options={monthOptions} />
+          <MonthSwitcher selectedMonth={monthValue} />
         </div>
-        <div className="w-full py-16 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-full bg-zinc-100 flex items-center justify-center mb-4">
-            <svg
-              className="w-7 h-7 text-zinc-400"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
+        <div className="rounded-2xl border border-slate-200/60 bg-white px-6 py-16 text-center shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[#EAF0FB] text-[#003373]">
+            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -228,12 +162,11 @@ export function SupervisoresCards({ supervisores, monthValue, monthOptions }: Pr
               />
             </svg>
           </div>
-          <h3 className="text-sm font-semibold text-zinc-700 mb-1">
+          <h3 className="text-sm font-semibold text-[#141414]">
             No hay supervisores con asignaciones en este mes
           </h3>
-          <p className="text-xs text-zinc-500 max-w-sm">
-            Intenta cambiar el mes del filtro o verifica que existan usuarios con el rol
-            Supervisor asignado en la tabla de roles.
+          <p className="mx-auto mt-1 max-w-sm text-xs text-[#5f6775]">
+            Cambia el mes o verifica que existan usuarios con el rol Supervisor.
           </p>
         </div>
       </div>
@@ -242,10 +175,18 @@ export function SupervisoresCards({ supervisores, monthValue, monthOptions }: Pr
 
   return (
     <div className="w-full space-y-4">
-      <div className="flex justify-end">
-        <MonthFilter value={monthValue} options={monthOptions} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+            Equipo
+          </p>
+          <p className="text-sm font-semibold text-[#141414]">
+            {supervisores.length} supervisor{supervisores.length === 1 ? "" : "es"}
+          </p>
+        </div>
+        <MonthSwitcher selectedMonth={monthValue} />
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {supervisores.map((s) => (
           <SupervisorCard key={s.id} s={s} href={supervisorDetailHref(s, monthValue)} />
         ))}

@@ -28,8 +28,8 @@ export type MuroModulo = {
 export const MURO_MODULOS: MuroModulo[] = [
   {
     id: "gestion-actividades",
-    nombre: "Gestión de actividades",
-    subtitulo: "Administra y da seguimiento a las actividades.",
+    nombre: "Actividades programadas",
+    subtitulo: "Administra y da seguimiento a las actividades programadas.",
     href: { revisor: "/platform/revisor", usuario: "/platform/supervisor" },
     accent: "#032f6c",
     bannerImage: "/gest.jpg",
@@ -37,8 +37,8 @@ export const MURO_MODULOS: MuroModulo[] = [
   },
   {
     id: "actividades-diarias",
-    nombre: "Actividades diarias",
-    subtitulo: "Consulta y entrega tus actividades del día.",
+    nombre: "Reporte diario de actividades",
+    subtitulo: "Consulta y entrega el reporte diario de tu turno.",
     href: {
       revisor: "/platform/actividades-diarias/dashboard",
       usuario: "/platform/actividades-diarias/dashboard",

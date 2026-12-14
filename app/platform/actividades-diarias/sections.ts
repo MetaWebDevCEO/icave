@@ -29,7 +29,7 @@ export function buildActividadesSections(role: UserRole): SidebarSection[] {
       : [
           { title: "Dashboard", href: "/platform/actividades-diarias/dashboard" },
           { title: "Muro", href: MURO_ROUTE },
-          { title: "Actividades Diarias", href: "/platform/actividades-diarias" },
+          { title: "Reporte Diario de Actividades", href: "/platform/actividades-diarias" },
           { title: "Otras Actividades", href: "/platform/actividades-diarias/extraordinarias" },
           { title: "Mis envíos", href: "/platform/actividades-diarias/envios" },
         ];

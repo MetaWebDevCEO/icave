@@ -11,10 +11,10 @@ import {
 } from "@/lib/platform-roles";
 import { safeListUsers } from "@/lib/safe-auth";
 import { isSchemaMismatchPostgres } from "@/lib/submission-files";
-import { MonthFilter } from "../supervisores-cards";
+import { MonthSwitcher } from "@/components/ui/icave-analytics";
+import { TaskProgressRow } from "../task-progress-row";
 import {
   MONTH_LABELS,
-  buildMonthOptions,
   classifyStatus,
   deriveDisplayName,
   getMonthRange,
@@ -34,12 +34,14 @@ const AVATAR_EXPIRES_SECONDS = 60 * 60;
 const BASE_PATH = "/platform/revisor/supervisores";
 
 const STATUS_META: Record<StatusBucket, { label: string; color: string; bg: string }> = {
-  completadas: { label: "Completada", color: "#166534", bg: "#dcfce7" },
-  entregadas: { label: "Entregada", color: "#5b21b6", bg: "#ede9fe" },
-  pendientes: { label: "Pendiente", color: "#92400e", bg: "#fef3c7" },
+  completadas: { label: "Completada", color: "#0A4A9E", bg: "#EAF0FB" },
+  entregadas: { label: "Entregada", color: "#009ADD", bg: "#e8f7fc" },
+  pendientes: { label: "Pendiente", color: "#5f6775", bg: "#f4f5f7" },
 };
 
 const ASSIGNMENT_SELECTS = [
+  "id, title, description, status, priority, created_at, due_at, submitted_at, completed_at",
+  "id, title, description, status, priority, created_at, due_at, submitted_at",
   "id, title, status, priority, created_at, due_at, submitted_at, completed_at",
   "id, title, status, priority, created_at, due_at, submitted_at",
   "id, title, status, created_at, due_at, submitted_at",
@@ -48,6 +50,7 @@ const ASSIGNMENT_SELECTS = [
 type AsignacionRow = {
   id?: unknown;
   title?: unknown;
+  description?: unknown;
   status?: unknown;
   priority?: unknown;
   created_at?: unknown;
@@ -79,12 +82,20 @@ function toDate(v: unknown): Date | null {
 function fmtDate(v: unknown): string {
   const d = toDate(v);
   if (!d) return "—";
-  return d.toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const day = d.toLocaleDateString("en-GB", { day: "2-digit", timeZone: "UTC" });
+  const month = d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+  const year = d.toLocaleDateString("en-GB", { year: "numeric", timeZone: "UTC" });
+  return `${day} ${month} ${year}`;
+}
+
+function displayDate(row: AsignacionRow, bucket: StatusBucket) {
+  if (bucket === "completadas") {
+    return fmtDate(row.completed_at ?? row.submitted_at ?? row.due_at ?? row.created_at);
+  }
+  if (bucket === "entregadas") {
+    return fmtDate(row.submitted_at ?? row.due_at ?? row.created_at);
+  }
+  return fmtDate(row.due_at ?? row.created_at);
 }
 
 /** Texto legible del estado tal como viene en la base, sin inventar valores. */
@@ -107,49 +118,26 @@ function buildTaskDetailHref(assignmentId: string, monthValue: string) {
   return `/platform/revisor/task?month=${encodeURIComponent(monthValue)}&assignment_id=${encodeURIComponent(assignmentId)}`;
 }
 
-function StatusBadge({
-  raw,
-  bucket,
-  atrasada,
-  extemporanea,
+function KpiTile({
+  label,
+  value,
+  accent = "#003373",
 }: {
-  raw: unknown;
-  bucket: StatusBucket;
-  atrasada: boolean;
-  extemporanea: boolean;
+  label: string;
+  value: number;
+  accent?: string;
 }) {
-  const meta = STATUS_META[bucket];
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span
-        className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-        style={{ color: meta.color, backgroundColor: meta.bg }}
-      >
-        {statusLabel(raw, bucket)}
-      </span>
-      {atrasada ? (
-        <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
-          Atrasada
+    <div className="rounded-2xl border border-slate-200/60 bg-white px-4 py-3 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+      <div className="flex items-center gap-2">
+        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: accent }} />
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+          {label}
         </span>
-      ) : null}
-      {extemporanea ? (
-        <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
-          Extemporánea
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function KpiTile({ label, value, color }: { label: string; value: number; color?: string }) {
-  return (
-    <div className="rounded-xl border border-zinc-200/80 bg-white px-4 py-3 shadow-sm">
-      <div className="text-2xl font-semibold leading-none" style={{ color: color ?? "#18181b" }}>
+      </div>
+      <p className="mt-2 text-[28px] font-semibold leading-none tracking-[-0.04em] text-[#141414]">
         {value}
-      </div>
-      <div className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </div>
+      </p>
     </div>
   );
 }
@@ -226,7 +214,6 @@ export default async function SupervisorDetallePage({
   const selectedYear = parsedMonth ? parsedMonth.year : currentYear;
   const selectedMonth0 = parsedMonth ? parsedMonth.month0Idx : now.getUTCMonth();
   const monthValue = monthKey(selectedYear, selectedMonth0);
-  const monthOptions = buildMonthOptions(currentYear);
   const { startISO, endISO } = getMonthRange(selectedYear, selectedMonth0);
   const monthLabel = `${MONTH_LABELS[selectedMonth0]} ${selectedYear}`;
 
@@ -369,171 +356,138 @@ export default async function SupervisorDetallePage({
       currentUserId={user.id}
       currentUserEmail={user.email ?? undefined}
     >
-      <div className="w-full px-4 md:px-6 py-6 max-w-[1200px] mx-auto">
-        <Link
-          href={`${BASE_PATH}?month=${encodeURIComponent(monthValue)}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
-        >
-          <svg
-            className="w-3.5 h-3.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-            aria-hidden="true"
+      <div className="-m-4 min-h-[calc(100dvh-2rem)] bg-[#f4f5f7] p-3 pl-12 text-[#141414] md:p-4 md:pl-4">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3">
+          <Link
+            href={`${BASE_PATH}?month=${encodeURIComponent(monthValue)}`}
+            className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-[#003373] transition-colors hover:text-[#0A4A9E]"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-          Supervisores
-        </Link>
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            Volver a supervisores
+          </Link>
 
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200 pb-5">
-          <div className="flex items-center gap-4 min-w-0">
-            <Avatar
-              src={avatarUrl}
-              alt={displayName}
-              initials={displayName || (email || undefined)}
-              className="w-14 h-14 text-lg ring-1 ring-zinc-200 dark:ring-zinc-200"
-            />
-            <div className="min-w-0">
-              <h1 className="text-xl font-semibold text-zinc-900 tracking-tight truncate">
-                {displayName}
-              </h1>
-              <p className="text-sm text-zinc-500 truncate mt-0.5">
-                {email || "Sin correo registrado"}
-              </p>
-              <p className="text-xs text-zinc-400 mt-1">
-                Estatus de las tareas asignadas ·{" "}
-                <span className="font-medium text-zinc-600">{monthLabel}</span>
-              </p>
-            </div>
-          </div>
-          <MonthFilter value={monthValue} options={monthOptions} />
-        </div>
-
-        {!email ? (
-          <div className="mt-10 w-full py-16 flex flex-col items-center justify-center text-center">
-            <h3 className="text-sm font-semibold text-zinc-700 mb-1">
-              No se pudo identificar a este supervisor
-            </h3>
-            <p className="text-xs text-zinc-500 max-w-md">
-              No tiene correo registrado ni existe en la lista de usuarios, así que no es
-              posible consultar sus asignaciones.
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              <KpiTile label="Asignadas" value={total} />
-              <KpiTile label="Completadas" value={stats.completadas} color="#16a34a" />
-              <KpiTile label="Entregadas" value={stats.entregadas} color="#7c3aed" />
-              <KpiTile label="Pendientes" value={stats.pendientes} color="#f59e0b" />
-              <KpiTile label="Atrasadas" value={atrasadas} color="#e11d48" />
-            </div>
-
-            {queryError && total === 0 ? (
-              <div className="mt-5 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 text-xs text-zinc-500 shadow-sm">
-                No se pudieron leer las asignaciones de este periodo.
-              </div>
-            ) : null}
-
-            {total === 0 ? (
-              <div className="mt-10 w-full py-16 flex flex-col items-center justify-center text-center">
-                <div className="w-14 h-14 rounded-full bg-zinc-100 flex items-center justify-center mb-4">
-                  <svg
-                    className="w-7 h-7 text-zinc-400"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                    />
-                  </svg>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-700 mb-1">
-                  Sin tareas asignadas en {monthLabel}
-                </h3>
-                <p className="text-xs text-zinc-500 max-w-sm">
-                  Este supervisor no tiene asignaciones creadas en el mes seleccionado.
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200/60 bg-white p-4 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <Avatar
+                src={avatarUrl}
+                alt={displayName}
+                initials={displayName || (email || undefined)}
+                className="h-14 w-14 text-lg ring-2 ring-[#EAF0FB]"
+              />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                  Entrega de actividades
+                </p>
+                <h1 className="truncate text-xl font-semibold tracking-[-0.03em] text-[#141414]">
+                  {displayName}
+                </h1>
+                <p className="mt-0.5 truncate text-sm text-[#5f6775]">
+                  {email || "Sin correo registrado"}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Mes seleccionado ·{" "}
+                  <span className="font-semibold capitalize text-[#003373]">{monthLabel}</span>
                 </p>
               </div>
-            ) : (
-              <div className="mt-5 rounded-xl border border-zinc-200/80 bg-white shadow-sm overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-zinc-200 bg-zinc-50/60 text-[11px] uppercase tracking-wide text-zinc-500">
-                      <th className="px-4 py-2.5 text-left font-medium">Actividad</th>
-                      <th className="px-4 py-2.5 text-left font-medium">Estado</th>
-                      <th className="px-4 py-2.5 text-left font-medium">Prioridad</th>
-                      <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">
-                        Publicada
-                      </th>
-                      <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">
-                        Fecha límite
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {rows.map((row) => {
-                      const bucket = classifyStatus(row.status);
-                      const due = toDate(row.due_at);
-                      const atrasada =
-                        bucket !== "completadas" && due ? now.getTime() > due.getTime() : false;
-                      const extemporanea =
-                        bucket === "completadas" &&
-                        due &&
-                        (toDate(row.completed_at) ?? toDate(row.submitted_at))
-                          ? (toDate(row.completed_at) ?? toDate(row.submitted_at))!.getTime() >
-                            due.getTime()
-                          : false;
+            </div>
+            <MonthSwitcher selectedMonth={monthValue} />
+          </section>
 
-                      return (
-                        <tr key={String(row.id)} className="align-top">
-                          <td className="px-4 py-3 text-zinc-800">
-                            <div className="flex flex-col gap-2">
-                              <div>
-                                {typeof row.title === "string" && row.title.trim()
-                                  ? row.title.trim()
-                                  : "Sin título"}
-                              </div>
-                              <Link
-                                href={buildTaskDetailHref(String(row.id ?? ""), monthValue)}
-                                className="inline-flex w-fit items-center rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                              >
-                                Ir a actividad
-                              </Link>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <StatusBadge
-                              raw={row.status}
-                              bucket={bucket}
-                              atrasada={atrasada}
-                              extemporanea={extemporanea}
-                            />
-                          </td>
-                          <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">
-                            {priorityLabel(row.priority)}
-                          </td>
-                          <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">
-                            {fmtDate(row.created_at)}
-                          </td>
-                          <td className="px-4 py-3 text-zinc-600 whitespace-nowrap">
-                            {fmtDate(row.due_at)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+          {!email ? (
+            <div className="rounded-2xl border border-slate-200/60 bg-white px-6 py-16 text-center shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+              <h3 className="text-sm font-semibold text-[#141414]">
+                No se pudo identificar a este supervisor
+              </h3>
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#5f6775]">
+                No tiene correo registrado ni existe en la lista de usuarios, así que no es
+                posible consultar sus asignaciones.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <KpiTile label="Asignadas" value={total} accent="#003373" />
+                <KpiTile label="Completadas" value={stats.completadas} accent="#0A4A9E" />
+                <KpiTile label="Entregadas" value={stats.entregadas} accent="#009ADD" />
+                <KpiTile label="Pendientes" value={stats.pendientes} accent="#9FC2FF" />
+                <KpiTile label="Atrasadas" value={atrasadas} accent="#e11d48" />
               </div>
-            )}
-          </>
-        )}
+
+              {queryError && total === 0 ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                  No se pudieron leer las asignaciones de este periodo.
+                </div>
+              ) : null}
+
+              {total === 0 ? (
+                <div className="rounded-2xl border border-slate-200/60 bg-white px-6 py-16 text-center shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+                  <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[#EAF0FB] text-[#003373]">
+                    <svg
+                      className="h-7 w-7"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={1.5}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-semibold text-[#141414]">
+                    Sin tareas asignadas en {monthLabel}
+                  </h3>
+                  <p className="mx-auto mt-1 max-w-sm text-xs text-[#5f6775]">
+                    Este supervisor no tiene asignaciones creadas en el mes seleccionado.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {rows.map((row) => {
+                    const bucket = classifyStatus(row.status);
+                    const due = toDate(row.due_at);
+                    const atrasada =
+                      bucket !== "completadas" && due ? now.getTime() > due.getTime() : false;
+                    const doneAt = toDate(row.completed_at) ?? toDate(row.submitted_at);
+                    const extemporanea =
+                      bucket === "completadas" && due && doneAt
+                        ? doneAt.getTime() > due.getTime()
+                        : false;
+
+                    return (
+                      <TaskProgressRow
+                        key={String(row.id)}
+                        title={
+                          typeof row.title === "string" && row.title.trim()
+                            ? row.title.trim()
+                            : "Sin título"
+                        }
+                        href={buildTaskDetailHref(String(row.id ?? ""), monthValue)}
+                        bucket={bucket}
+                        statusLabel={statusLabel(row.status, bucket)}
+                        dateLabel={displayDate(row, bucket)}
+                        priorityLabel={priorityLabel(row.priority)}
+                        atrasada={atrasada}
+                        extemporanea={extemporanea}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </PlatformShell>
   );

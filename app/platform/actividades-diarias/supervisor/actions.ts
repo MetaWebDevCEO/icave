@@ -8,6 +8,10 @@ import {
 import { createClient } from "@/utils/supabase/server";
 import { resolveRoleForUser } from "@/lib/platform-roles";
 import { normalizeEmail, sanitizeFileName } from "@/lib/submission-files";
+import {
+  evidenceMime,
+  evidenceObjectName,
+} from "@/app/platform/actividades-diarias/catalogo-reporte";
 import { ACTIVIDADES_BUCKET } from "@/app/platform/actividades-diarias/tipos";
 
 const ROUTE = "/platform/actividades-diarias";
@@ -64,14 +68,24 @@ export async function saveActividadDiaria(formData: FormData): Promise<SaveActiv
   if (idTipo === null) return { ok: false, error: "Selecciona un tipo." };
 
   const idArea = toIntOrNull(String(formData.get("id_area") ?? ""));
+  const origen = String(formData.get("origen") ?? "").trim();
+  const catalogoFijo = origen === "area" || origen === "tipo" || origen === "otra";
+  const nombreActividad = String(formData.get("nombre_actividad") ?? "").trim();
+  const categoriaActividad = String(formData.get("categoria_actividad") ?? "").trim();
+  const subcategoriaActividad = String(formData.get("subcategoria_actividad") ?? "").trim();
 
   const idTipoActividad = toIntOrNull(String(formData.get("id_tipo_actividad") ?? ""));
-  if (idTipoActividad === null) {
-    return { ok: false, error: "Selecciona una categoría de actividad." };
-  }
-
   const idActividad = toIntOrNull(String(formData.get("id_actividad") ?? ""));
-  if (idActividad === null) return { ok: false, error: "Selecciona una actividad." };
+
+  if (catalogoFijo) {
+    if (!nombreActividad) return { ok: false, error: "Selecciona una actividad." };
+    if (origen === "area" && idArea === null) return { ok: false, error: "Selecciona un área." };
+  } else {
+    if (idTipoActividad === null) {
+      return { ok: false, error: "Selecciona una categoría de actividad." };
+    }
+    if (idActividad === null) return { ok: false, error: "Selecciona una actividad." };
+  }
 
   const userEmail = normalizeEmail(user.email) || null;
 
@@ -84,8 +98,11 @@ export async function saveActividadDiaria(formData: FormData): Promise<SaveActiv
 
   // La actividad debe corresponder a la categoría elegida y estar
   // habilitada para la combinación tipo/área elegida.
+  // El reporte diario nuevo manda el nombre desde el catálogo fijo y no usa
+  // tipo de actividad ni actividad_asignacion.
   const catalogClient = admin ?? supabase;
 
+  if (!catalogoFijo && idActividad !== null && idTipoActividad !== null) {
   const { data: actividadRow, error: actividadError } = await catalogClient
     .from("actividad")
     .select("nombre, id_tipo_actividad")
@@ -144,6 +161,7 @@ export async function saveActividadDiaria(formData: FormData): Promise<SaveActiv
       error: "La actividad no corresponde al tipo y área seleccionados.",
     };
   }
+  }
 
   const tryRead = (client: SupabaseClient, select: string) =>
     client.from("actividades_diarias").select(select);
@@ -170,9 +188,16 @@ export async function saveActividadDiaria(formData: FormData): Promise<SaveActiv
       id_turno: idTurno,
       id_tipo: idTipo,
       id_area: idArea,
-      id_tipo_actividad: idTipoActividad,
-      id_actividad: idActividad,
+      id_tipo_actividad: catalogoFijo ? null : idTipoActividad,
+      id_actividad: catalogoFijo ? null : idActividad,
       user_email: userEmail,
+      ...(catalogoFijo
+        ? {
+            nombre_actividad: nombreActividad,
+            categoria_actividad: categoriaActividad || null,
+            subcategoria_actividad: subcategoriaActividad || null,
+          }
+        : {}),
     };
 
     let updated = await supabase
@@ -203,8 +228,11 @@ export async function saveActividadDiaria(formData: FormData): Promise<SaveActiv
       id_turno: idTurno,
       id_tipo: idTipo,
       id_area: idArea,
-      id_tipo_actividad: idTipoActividad,
-      id_actividad: idActividad,
+      id_tipo_actividad: catalogoFijo ? null : idTipoActividad,
+      id_actividad: catalogoFijo ? null : idActividad,
+      nombre_actividad: catalogoFijo ? nombreActividad : null,
+      categoria_actividad: catalogoFijo ? categoriaActividad || null : null,
+      subcategoria_actividad: catalogoFijo ? subcategoriaActividad || null : null,
       file_path: null,
       file_bucket: ACTIVIDADES_BUCKET,
       file_name: null,
@@ -248,8 +276,13 @@ export async function attachActividadDiariaPdf(
   }
 
   const fileName = sanitizeFileName(fileNameInput).slice(0, 180);
-  if (!fileName.toLowerCase().endsWith(".pdf")) {
-    return { ok: false, error: "El adjunto debe ser un archivo PDF." };
+  const objectFile = evidenceObjectName(fileName);
+  const mime = evidenceMime(fileName);
+  if (!objectFile || !mime) {
+    return {
+      ok: false,
+      error: "El adjunto debe ser PDF, imagen, Word, Excel o PowerPoint.",
+    };
   }
 
   const supabase = await createClient();
@@ -260,7 +293,7 @@ export async function attachActividadDiariaPdf(
 
   const role = await resolveRoleForUser(supabase, user.id, { email: user.email ?? null });
   if (role !== "usuario") {
-    return { ok: false, error: "Solo los supervisores pueden adjuntar un PDF." };
+    return { ok: false, error: "Solo los supervisores pueden adjuntar evidencia." };
   }
 
   const admin =
@@ -270,13 +303,13 @@ export async function attachActividadDiariaPdf(
         })
       : null;
   const storageClient = admin ?? supabase;
-  const objectPath = `${user.id}/${id}/documento.pdf`;
+  const objectPath = `${user.id}/${id}/${objectFile}`;
 
   const listResult = await storageClient.storage
     .from(ACTIVIDADES_BUCKET)
     .list(`${user.id}/${id}`, { limit: 20, offset: 0 });
-  if (listResult.error || !listResult.data?.some((object) => object.name === "documento.pdf")) {
-    return { ok: false, error: "No se encontró el PDF cargado en el bucket actdiarias." };
+  if (listResult.error || !listResult.data?.some((object) => object.name === objectFile)) {
+    return { ok: false, error: "No se encontró el archivo cargado en el bucket actdiarias." };
   }
 
   let current = await supabase
@@ -302,7 +335,7 @@ export async function attachActividadDiariaPdf(
     file_path: objectPath,
     file_bucket: ACTIVIDADES_BUCKET,
     file_name: fileName,
-    file_mime: "application/pdf",
+    file_mime: mime,
   };
   let updated = await supabase
     .from("actividades_diarias")

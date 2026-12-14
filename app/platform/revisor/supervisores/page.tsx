@@ -609,32 +609,29 @@ export default async function SupervisoresPage({
       currentUserId={user.id}
       currentUserEmail={user.email ?? undefined}
     >
-      <div className="w-full px-4 md:px-6 py-6 max-w-[1600px] mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-zinc-900 tracking-tight">
-              Supervisores
-            </h1>
-            <p className="text-sm text-zinc-500 mt-1">
-              Panel de seguimiento de carga y progreso por supervisor ·{" "}
-              <span className="font-medium text-zinc-700">{monthLabel}</span>
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="text-sm text-zinc-500">
-              <span className="font-semibold text-zinc-800">
-                {supervisores.length}
-              </span>{" "}
-              supervisor{supervisores.length === 1 ? "" : "es"}
+      <div className="-m-4 min-h-[calc(100dvh-2rem)] bg-[#f4f5f7] p-3 pl-12 text-[#141414] md:p-4 md:pl-4">
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4">
+          <header className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                Actividades programadas
+              </p>
+              <h1 className="text-xl font-semibold tracking-[-0.03em] text-[#141414]">
+                Supervisores
+              </h1>
+              <p className="mt-1 text-sm text-[#5f6775]">
+                Carga y avance del equipo ·{" "}
+                <span className="font-semibold capitalize text-[#003373]">{monthLabel}</span>
+              </p>
             </div>
-          </div>
-        </div>
+          </header>
 
-        <SupervisoresCards
-          supervisores={supervisores}
-          monthValue={monthValue}
-          monthOptions={monthOptions}
-        />
+          <SupervisoresCards
+            supervisores={supervisores}
+            monthValue={monthValue}
+            monthOptions={monthOptions}
+          />
+        </div>
       </div>
     </PlatformShell>
   );

@@ -204,8 +204,9 @@ export default async function PlatformPage() {
 
   // Intentar obtener el nombre real desde profiles.
   let profileName = fallbackName;
+  let service: SupabaseClient | null = null;
   try {
-    const service = createServiceClient();
+    service = createServiceClient() as unknown as SupabaseClient;
     const { data: profile } = await service
       .from("profiles")
       .select("full_name, name, email")
@@ -215,14 +216,13 @@ export default async function PlatformPage() {
     const candidate = (p?.full_name ?? p?.name ?? "").trim();
     if (candidate) profileName = candidate;
   } catch {
-    /* profiles opcional */
+    /* profiles opcional / service role ausente */
+    service = null;
   }
 
   // Usamos el service client para que el revisor pueda ver todas las asignaciones
   // (RLS podría limitar el client normal). Para supervisor, filtramos por email.
-  const statsClient = (role === "revisor"
-    ? createServiceClient()
-    : supabase) as unknown as SupabaseClient;
+  const statsClient = (role === "revisor" && service ? service : supabase) as unknown as SupabaseClient;
   const stats = await fetchMuroStats(statsClient, email, role);
 
   const greeting = (() => {
@@ -296,11 +296,11 @@ export default async function PlatformPage() {
             <StatCard
               label="Actividades entregadas"
               value={stats.entregadasTotal.toLocaleString("es-MX")}
-              sub="Gestión de actividades"
+              sub="Actividades programadas"
               tone="navy"
             />
             <StatCard
-              label="Act. diarias entregadas"
+              label="Reportes diarios"
               value={stats.actividadesDiarias.toLocaleString("es-MX")}
               sub="Módulo de actividades"
               tone="blue"
@@ -343,7 +343,7 @@ export default async function PlatformPage() {
             <StatCard
               label="Actividades asignadas"
               value={stats.asignadas.toLocaleString("es-MX")}
-              sub="Gestión de actividades"
+              sub="Actividades programadas"
               tone="navy"
             />
             <StatCard

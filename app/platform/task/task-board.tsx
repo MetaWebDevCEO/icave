@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import { formatCalendarDateShort, getUtcYmd, parseAsCalendarDate } from "@/lib/calendar-date";
@@ -11,6 +11,7 @@ import {
   type SubmissionFile,
 } from "@/lib/submission-files";
 import { FileText as DocumentIcon } from "@/components/ui/icons";
+import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/utils/supabase/client";
 import type { UpdateAssignmentResult } from "@/app/platform/task/update-assignment";
 import type { ReturnToPendingResult } from "@/app/platform/task/return-assignment";
@@ -30,7 +31,11 @@ export type TaskRow = {
   due_at?: string | null;
   priority?: string | null;
   assigned_to_email?: string | null;
+  avatar_url?: string | null;
   revisor_id?: string | null;
+  revisor_email?: string | null;
+  revisor_display_name?: string | null;
+  revisor_avatar_url?: string | null;
   submission_name?: string | null;
   submission_path?: string | null;
   submission_mime?: string | null;
@@ -46,21 +51,21 @@ function formatShortDate(value: string | null | undefined) {
 }
 
 function getPriorityTone(priority: string | null | undefined) {
-  const normalized = (priority ?? "").trim().toLowerCase();
-  const hasNoUrgente =
-    normalized.includes("no urg") ||
-    normalized.startsWith("no urg") ||
-    normalized.includes("baja") ||
-    normalized.includes("bajo") ||
-    normalized === "low" ||
-    normalized === "3";
-  if (!hasNoUrgente && (normalized.includes("urg") || normalized.includes("alta") || normalized.includes("high") || normalized === "1")) {
-    return "text-red-700 dark:text-red-300";
+  const label = getPriorityOptionValue(priority);
+  if (label === "Urgente") {
+    return "bg-[#003373] text-white ring-[#003373] dark:bg-[#003373] dark:text-white dark:ring-[#0A4A9E]";
   }
-  if (normalized.includes("med") || normalized === "medium" || normalized === "2") {
-    return "text-amber-700 dark:text-amber-300";
+  if (label === "Medio") {
+    return "bg-[#e8f7fc] text-[#0077a8] ring-[#b6e6f5] dark:bg-[#009ADD]/15 dark:text-[#7dd3f0] dark:ring-[#009ADD]/40";
   }
-  return "text-emerald-700 dark:text-emerald-300";
+  return "bg-[#EAF0FB] text-[#003373] ring-[#c9d9f5] dark:bg-[#003373]/20 dark:text-[#9FC2FF] dark:ring-[#0A4A9E]";
+}
+
+function getPriorityAccent(priority: string | null | undefined) {
+  const label = getPriorityOptionValue(priority);
+  if (label === "Urgente") return "#003373";
+  if (label === "Medio") return "#009ADD";
+  return "#9FC2FF";
 }
 
 /** Prioridad de la DB → valor exacto del selector (Urgente / Medio / No Urgente). */
@@ -98,15 +103,15 @@ function getStatusTone(status: string | null | undefined) {
   const normalized = (status ?? "").trim().toLowerCase();
 
   if (normalized.includes("comp") || normalized.includes("done")) {
-    return "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-200 dark:ring-emerald-900";
+    return "bg-[#EAF0FB] text-[#0A4A9E] ring-1 ring-inset ring-[#c9d9f5] dark:bg-[#003373]/25 dark:text-[#9FC2FF] dark:ring-[#0A4A9E]";
   }
   if (normalized.includes("entreg")) {
-    return "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-950/30 dark:text-violet-200 dark:ring-violet-900";
+    return "bg-[#e8f7fc] text-[#0077a8] ring-1 ring-inset ring-[#b6e6f5] dark:bg-[#009ADD]/15 dark:text-[#7dd3f0] dark:ring-[#009ADD]/40";
   }
   if (normalized.includes("prog") || normalized.includes("curso")) {
-    return "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/30 dark:text-blue-200 dark:ring-blue-900";
+    return "bg-[#EAF0FB] text-[#003373] ring-1 ring-inset ring-[#9FC2FF] dark:bg-[#003373]/20 dark:text-[#9FC2FF] dark:ring-[#0A4A9E]";
   }
-  return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/30 dark:text-amber-200 dark:ring-amber-900";
+  return "bg-[#f4f5f7] text-[#5f6775] ring-1 ring-inset ring-slate-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-700";
 }
 
 /** Día de calendario en UTC como número comparable (YYYYMMDD). */
@@ -161,6 +166,81 @@ function getTaskStatusTone(t: TaskRow) {
   }
   return getStatusTone(t.status);
 }
+
+function getCardAccent(t: TaskRow) {
+  if (isCompletedLate(t) || isDeliveredLate(t)) return "#e11d48";
+  const normalized = (t.status ?? "").trim().toLowerCase();
+  if (normalized.includes("comp") || normalized.includes("done")) return "#003373";
+  if (normalized.includes("entreg")) return "#009ADD";
+  if (normalized.includes("prog") || normalized.includes("curso")) return "#0A4A9E";
+  return getPriorityAccent(t.priority);
+}
+
+function getStatusDot(t: TaskRow) {
+  return getCardAccent(t);
+}
+
+function initialsFromEmail(email: string | null | undefined) {
+  const local = (email ?? "").split("@")[0] || "?";
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return local.slice(0, 2).toUpperCase();
+}
+
+function PriorityFlag({ priority }: { priority: string | null | undefined }) {
+  const color = getPriorityAccent(priority);
+  const label = getPriorityOptionValue(priority);
+  return (
+    <span
+      title={`Prioridad: ${label}`}
+      className="inline-flex h-5 w-5 items-center justify-center"
+      aria-label={`Prioridad ${label}`}
+    >
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill={color} aria-hidden="true">
+        <path d="M3 1.75a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 .53 1.28L9.56 6l3.22 3.72A.75.75 0 0 1 12.25 11h-8.5v3.25a.75.75 0 0 1-1.5 0V1.75Z" />
+      </svg>
+    </span>
+  );
+}
+
+function StatusCheck({ t }: { t: TaskRow }) {
+  const done = isTaskCompleted(t.status);
+  const color = getStatusDot(t);
+  return (
+    <span
+      className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2"
+      style={{
+        borderColor: color,
+        backgroundColor: done ? color : "transparent",
+      }}
+      aria-hidden="true"
+    >
+      {done ? (
+        <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M2.5 6.2 4.8 8.4 9.5 3.6" />
+        </svg>
+      ) : null}
+    </span>
+  );
+}
+
+function PropertyRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 rounded-md px-1.5 py-1.5 transition-colors hover:bg-white/80 dark:hover:bg-zinc-950/50">
+      <span className="truncate text-[11px] font-medium text-[#8b93a1]">{label}</span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
 
 function getDueTone(value: string | null | undefined, status: string | null | undefined) {
   if (!value) return "text-zinc-500 dark:text-zinc-400";
@@ -246,7 +326,7 @@ function SubmitButton({
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-emerald-500 dark:hover:bg-emerald-600"
+      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#003373] px-4 text-sm font-medium text-white hover:bg-[#0A4A9E] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? (
         <>
@@ -293,7 +373,7 @@ function CommentSubmitButton({
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#009ADD] px-4 text-sm font-medium text-white hover:bg-[#0077a8] disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? (
         <>
@@ -376,6 +456,15 @@ export function TaskBoard({
     setOpenId(initialOpenId);
   }, [initialOpenId, tasks]);
 
+  useEffect(() => {
+    if (!openId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId]);
+
   const selected = useMemo(() => {
     if (!openId) return null;
     return tasks.find((t) => t.id === openId) ?? null;
@@ -424,17 +513,23 @@ export function TaskBoard({
 
   return (
     <>
-      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {tasks.map((t) => {
           const canDelete =
             role === "revisor" &&
             t.revisor_id &&
             t.revisor_id === currentUserId;
+          const description = getVisibleDescription(t.description);
+          const files = parseSubmissionFiles(t);
+          const evidenceCount = files.length;
+          const hasEvidence = hasDeliveryEvidence(t);
+          const statusColor = getStatusDot(t);
+          const statusLabel = getTaskStatusLabel(t);
 
           return (
-            <div
+            <article
               key={t.id}
-              className="flex flex-col justify-between rounded-lg border border-zinc-200 bg-white text-left dark:border-zinc-800 dark:bg-zinc-950"
+              className="group relative flex flex-col rounded-lg border border-[#dfe7f3] bg-white text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[box-shadow,transform,border-color] duration-150 hover:-translate-y-px hover:border-[#9FC2FF] hover:shadow-[0_6px_16px_rgba(0,51,115,0.10)] dark:border-zinc-800 dark:bg-zinc-950"
             >
               <button
                 type="button"
@@ -442,162 +537,187 @@ export function TaskBoard({
                   resetModalState();
                   setOpenId(t.id);
                 }}
-                className="w-full flex-1 p-5 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
+                className="flex w-full flex-1 flex-col gap-2.5 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#003373]/30"
               >
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                        {t.title ?? "Sin título"}
-                      </div>
-                      {getVisibleDescription(t.description) && (
-                        <div className="mt-2 line-clamp-3 text-sm text-zinc-600 dark:text-zinc-400">
-                          {getVisibleDescription(t.description)}
-                        </div>
-                      )}
-                    </div>
-                    <span
-                      className={[
-                        "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
-                        getTaskStatusTone(t),
-                      ].join(" ")}
-                    >
-                      {getTaskStatusLabel(t)}
-                    </span>
+                <span
+                  className="inline-flex w-fit max-w-full items-center gap-1.5 truncate rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                  style={{ backgroundColor: statusColor }}
+                  title={statusLabel}
+                >
+                  {statusLabel}
+                </span>
+
+                <div className="flex items-start gap-2">
+                  <StatusCheck t={t} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#1b2330] dark:text-zinc-50">
+                      {t.title ?? "Sin título"}
+                    </h3>
+                    {description ? (
+                      <p className="mt-1 line-clamp-1 text-[11px] leading-4 text-[#6b7280] dark:text-zinc-400">
+                        {description}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Prioridad</span>
-                    <span className={["font-medium", getPriorityTone(t.priority)].join(" ")}>
-                      {t.priority ?? "Medio"}
+                <div className="mt-auto flex items-center gap-1.5 pt-0.5">
+                  <PriorityFlag priority={t.priority} />
+
+                  <span
+                    className={[
+                      "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                      getDueTone(t.due_at, t.status),
+                      "bg-[#f4f5f7] dark:bg-zinc-900",
+                    ].join(" ")}
+                    title="Fecha límite"
+                  >
+                    <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+                      <path d="M2.5 6.5h11M5.5 2.5v2M10.5 2.5v2" strokeLinecap="round" />
+                    </svg>
+                    {formatShortDate(t.due_at) || "—"}
+                  </span>
+
+                  {hasEvidence ? (
+                    <span
+                      className="inline-flex items-center gap-0.5 rounded bg-[#EAF0FB] px-1.5 py-0.5 text-[10px] font-medium text-[#003373] dark:bg-[#003373]/25 dark:text-[#9FC2FF]"
+                      title="Evidencias"
+                    >
+                      <DocumentIcon className="h-3 w-3" />
+                      {evidenceCount > 0 ? evidenceCount : 1}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Fecha límite</span>
-                    <span className={["font-medium", getDueTone(t.due_at, t.status)].join(" ")}>
-                      {formatShortDate(t.due_at)}
-                    </span>
-                  </div>
-                  {hasDeliveryEvidence(t) && (
-                    <div className="flex items-center justify-between gap-3">
-                      <span>
-                        Evidencia{parseSubmissionFiles(t).length !== 1 ? "s" : ""}
-                      </span>
-                      <span
-                        className="max-w-[60%] truncate font-medium text-emerald-700 dark:text-emerald-300"
-                        title={parseSubmissionFiles(t)
-                          .map((f) => f.name)
-                          .join(", ")}
-                      >
-                        {parseSubmissionFiles(t).length > 0
-                          ? `${parseSubmissionFiles(t).length} archivo${parseSubmissionFiles(t).length !== 1 ? "s" : ""}`
-                          : "PDF adjunto"}
-                      </span>
-                    </div>
-                  )}
+                  ) : null}
+
+                  <Avatar
+                    src={t.avatar_url}
+                    alt={t.assigned_to_email ?? "Asignado"}
+                    initials={
+                      t.assigned_to_email
+                        ? initialsFromEmail(t.assigned_to_email)
+                        : "??"
+                    }
+                    className="ml-auto h-6 w-6 text-[9px] ring-2 ring-white dark:ring-zinc-950"
+                  />
                 </div>
               </button>
 
-              {canDelete && (
-                <div className="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
-                  <form
-                    action={onDelete}
-                    onSubmit={(e) => {
-                      e.stopPropagation();
-                      const ok = window.confirm(
-                        "¿Estás seguro de que deseas eliminar esta asignación? Esta acción no se puede deshacer."
-                      );
-                      if (!ok) e.preventDefault();
-                    }}
+              {canDelete ? (
+                <form
+                  action={onDelete}
+                  className="absolute right-1.5 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                  onSubmit={(e) => {
+                    e.stopPropagation();
+                    const ok = window.confirm(
+                      "¿Estás seguro de que deseas eliminar esta asignación? Esta acción no se puede deshacer."
+                    );
+                    if (!ok) e.preventDefault();
+                  }}
+                >
+                  <input type="hidden" name="assignment_id" value={t.id} />
+                  <button
+                    type="submit"
+                    title="Eliminar"
+                    aria-label="Eliminar asignación"
+                    className="grid h-6 w-6 place-items-center rounded-md bg-white text-[#5f6775] shadow-sm ring-1 ring-[#dfe7f3] hover:bg-[#EAF0FB] hover:text-[#003373] dark:bg-zinc-900 dark:ring-zinc-700 dark:text-zinc-300"
                   >
-                    <input type="hidden" name="assignment_id" value={t.id} />
-                    <button
-                      type="submit"
-                      className="inline-flex h-9 w-full items-center justify-center rounded-md border border-red-200 bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900/40 dark:bg-black dark:text-red-300 dark:hover:bg-red-950/40"
-                    >
-                      Eliminar
-                    </button>
-                  </form>
-                </div>
-              )}
-            </div>
+                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <path strokeLinecap="round" d="M3 4.5h10M6.5 4.5V3.5h3v1M5.5 4.5l.5 8h4l.5-8" />
+                    </svg>
+                  </button>
+                </form>
+              ) : null}
+            </article>
           );
         })}
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/50 p-3 sm:p-4 md:items-center">
-          <div className="my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg sm:max-h-[calc(100dvh-2rem)] dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="shrink-0 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-              <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-base font-semibold text-zinc-950 dark:text-zinc-50">
-                  {selected.title ?? "Sin título"}
-                </div>
-                <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  <span
-                    className={[
-                      "inline-flex rounded-full px-2.5 py-1 font-medium",
-                      getTaskStatusTone(selected),
-                    ].join(" ")}
-                  >
-                    {getTaskStatusLabel(selected)}
-                  </span>
-                  <span className={["inline-flex items-center font-medium", getPriorityTone(selected.priority)].join(" ")}>
-                    {selected.priority ?? "Media"}
-                  </span>
-                  <span className={getDueTone(selected.due_at, selected.status)}>
-                    Límite: {formatShortDate(selected.due_at)}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setOpenId(null)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-black dark:text-zinc-200 dark:hover:bg-zinc-900"
-                aria-label="Cerrar"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                  className="h-4 w-4"
-                >
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#071628]/50 p-0 backdrop-blur-[3px] sm:items-center sm:p-5"
+          onClick={() => setOpenId(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.title ?? "Detalle de tarea"}
+            className="my-0 flex h-[min(100dvh,920px)] w-full max-w-[1080px] flex-col overflow-hidden rounded-none border border-[#d7e2f0] bg-white shadow-[0_28px_90px_rgba(0,51,115,0.32)] sm:my-auto sm:h-auto sm:max-h-[min(92dvh,860px)] sm:rounded-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#e8edf5] px-4 py-2.5 sm:px-5 dark:border-zinc-800">
+              <div className="flex min-w-0 items-center gap-2 text-[12px] text-[#6b7280]">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF0FB] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[#003373]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#009ADD]" />
+                  Task
+                </span>
+                <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 text-[#b0b8c4]" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path strokeLinecap="round" d="M6 3.5 10.5 8 6 12.5" />
                 </svg>
-              </button>
+                <span className="truncate font-medium text-[#1b2330] dark:text-zinc-200">
+                  {selected.title ?? "Sin título"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Avatar
+                  src={selected.avatar_url}
+                  alt={selected.assigned_to_email ?? "Asignado"}
+                  initials={
+                    selected.assigned_to_email
+                      ? initialsFromEmail(selected.assigned_to_email)
+                      : "??"
+                  }
+                  className="h-7 w-7 text-[9px] ring-2 ring-[#EAF0FB]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setOpenId(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#6b7280] transition-colors hover:bg-[#EAF0FB] hover:text-[#003373] dark:hover:bg-zinc-800"
+                  aria-label="Cerrar"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-4 w-4">
+                    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-              <div className="grid gap-3 pb-1">
-              <div>
-                <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                  Instrucciones
+            <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white px-4 py-5 sm:px-7 dark:bg-zinc-950">
+                <div className="flex items-start gap-3">
+                  <StatusCheck t={selected} />
+                  <h2 className="min-w-0 flex-1 text-[24px] font-semibold leading-[1.25] tracking-[-0.03em] text-[#101828] dark:text-zinc-50">
+                    {selected.title ?? "Sin título"}
+                  </h2>
                 </div>
-                <div className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300">
-                  {visibleDescription ?? "Sin instrucciones."}
-                </div>
-              </div>
 
+                <div className="mt-7">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="text-[12px] font-semibold text-[#344054]">Descripción</span>
+                    <span className="h-px flex-1 bg-[#eef2f7] dark:bg-zinc-800" />
+                  </div>
+                  <div className="rounded-xl border border-[#eef2f7] bg-[#fafbfd] px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/40">
+                    <div className="whitespace-pre-wrap text-[14px] leading-6 text-[#3f4754] dark:text-zinc-300">
+                      {visibleDescription ?? "Sin instrucciones."}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid gap-4 pb-3">
               {role === "revisor" && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
-                    Estado de la tarea
+                <div className="rounded-xl border border-[#eef2f7] bg-[#fafbfd] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-[#344054]">Revisión</span>
+                    <span
+                      className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-white"
+                      style={{ backgroundColor: getStatusDot(selected) }}
+                    >
+                      {getTaskStatusLabel(selected)}
+                    </span>
                   </div>
                   {onMarkCompleted &&
                     selectedHasDelivery &&
                     !isCompleted(selected.status) ? (
-                      <form action={onMarkCompleted} className="mt-3">
+                      <form action={onMarkCompleted} className="mt-1">
                         <input
                           type="hidden"
                           name="assignment_id"
@@ -609,7 +729,7 @@ export function TaskBoard({
                         />
                       </form>
                     ) : (
-                      <div className="mt-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+                      <div className="text-sm leading-5 text-[#5f6775] dark:text-zinc-300">
                         {isCompleted(selected.status)
                           ? isCompletedLate(selected)
                             ? "Completada fuera de la fecha límite por el supervisor."
@@ -628,11 +748,11 @@ export function TaskBoard({
                 onReturnToPending &&
                 selectedHasDelivery &&
                 !isCompleted(selected.status) && (
-                  <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-4 dark:border-rose-900/40 dark:bg-rose-950/20">
-                    <div className="text-sm font-medium text-rose-900 dark:text-rose-100">
+                  <div className="rounded-lg border border-[#e8edf5] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                    <div className="text-sm font-semibold text-[#1b2330] dark:text-zinc-100">
                       ¿La entrega no es correcta?
                     </div>
-                    <p className="mt-1 text-xs text-rose-800/90 dark:text-rose-200/90">
+                    <p className="mt-1 text-xs text-[#5f6775] dark:text-zinc-400">
                       Regresa la actividad a pendiente para que el supervisor la
                       vuelva a entregar. Se conserva la evidencia y se le notifica
                       el motivo.
@@ -677,12 +797,12 @@ export function TaskBoard({
                         rows={3}
                         required
                         placeholder="Explica qué falta o está incorrecto…"
-                        className="resize-none rounded-md border border-rose-200 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-rose-400 dark:border-rose-900/40 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="resize-none rounded-md border border-[#dfe7f3] bg-[#f8f9fb] px-3 py-2 text-sm text-[#1b2330] outline-none focus:ring-2 focus:ring-[#003373]/25 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                       />
                       <button
                         type="submit"
                         disabled={isReturning}
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-rose-600 px-4 text-sm font-medium text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-600"
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-[#003373] bg-white px-4 text-sm font-semibold text-[#003373] hover:bg-[#EAF0FB] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isReturning ? (
                           <>
@@ -718,11 +838,11 @@ export function TaskBoard({
                 )}
 
               {role === "revisor" && onUpdateAssignment && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                <div className="rounded-lg border border-[#e8edf5] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-sm font-semibold text-[#1b2330] dark:text-zinc-50">
                     Editar asignación
                   </div>
-                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-1 text-xs text-[#5f6775] dark:text-zinc-400">
                     Ajusta la prioridad o la fecha de entrega de esta tarea.
                   </p>
                   <form
@@ -763,13 +883,13 @@ export function TaskBoard({
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="flex flex-col gap-1 text-sm">
-                        <span className="text-zinc-600 dark:text-zinc-400">
+                        <span className="text-[#5f6775] dark:text-zinc-400">
                           Prioridad
                         </span>
                         <select
                           name="priority"
                           defaultValue={getPriorityOptionValue(selected.priority)}
-                          className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-sm text-zinc-950 outline-none focus:ring-2 focus:ring-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
+                          className="h-10 rounded-md border border-[#dfe7f3] bg-[#f8f9fb] px-3 text-sm text-[#1b2330] outline-none focus:ring-2 focus:ring-[#003373]/25 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
                         >
                           <option value="Urgente">Urgente</option>
                           <option value="Medio">Medio</option>
@@ -777,7 +897,7 @@ export function TaskBoard({
                         </select>
                       </label>
                       <label className="flex flex-col gap-1 text-sm">
-                        <span className="text-zinc-600 dark:text-zinc-400">
+                        <span className="text-[#5f6775] dark:text-zinc-400">
                           Fecha de entrega
                         </span>
                         <input
@@ -785,14 +905,14 @@ export function TaskBoard({
                           name="due_at"
                           required
                           defaultValue={toDateInputValue(selected.due_at)}
-                          className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-sm text-zinc-950 outline-none focus:ring-2 focus:ring-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
+                          className="h-10 rounded-md border border-[#dfe7f3] bg-[#f8f9fb] px-3 text-sm text-[#1b2330] outline-none focus:ring-2 focus:ring-[#003373]/25 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
                         />
                       </label>
                     </div>
                     <button
                       type="submit"
                       disabled={isSavingEdit}
-                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#003373] px-4 text-sm font-semibold text-white hover:bg-[#0A4A9E] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {isSavingEdit ? (
                         <>
@@ -828,11 +948,11 @@ export function TaskBoard({
               )}
 
               {role === "usuario" && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                <div className="rounded-lg border border-[#e8edf5] bg-[#f8f9fb] p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
                     Estado de tu entrega
                   </div>
-                  <div className="mt-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+                  <div className="mt-1.5 text-sm text-[#3f4754] dark:text-zinc-300">
                     {selectedHasDelivery
                       ? "Tu PDF ya está guardado y el revisor puede revisarlo."
                       : "Aún no has subido una entrega para esta tarea."}
@@ -841,11 +961,11 @@ export function TaskBoard({
               )}
 
               {selectedHasDelivery && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                <div className="rounded-lg border border-[#e8edf5] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
                     Evidencia de cumplimiento
                   </div>
-                  <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="mt-1 text-xs text-[#5f6775] dark:text-zinc-400">
                     {submittedByLabel ? `Enviado por ${submittedByLabel}` : "Documento PDF"}
                     {submittedAtLabel
                       ? ` · ${formatShortDate(submittedAtLabel)}`
@@ -857,10 +977,10 @@ export function TaskBoard({
                       {deliveryFiles.map((f, idx) => (
                         <div
                           key={`${f.path}-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/40"
+                          className="flex items-center justify-between gap-2 rounded-md border border-[#e8edf5] bg-[#f8f9fb] px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/40"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EAF0FB] text-[#003373] ring-1 ring-inset ring-[#c9d9f5]">
                               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="h-4 w-4">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                                 <path d="M14 2v6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -929,13 +1049,13 @@ export function TaskBoard({
               )}
 
               {role === "revisor" && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                <div className="rounded-lg border border-[#e8edf5] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
                     Retroalimentación al supervisor
                   </div>
                   {selected.reviewer_comment && (
-                    <div className="mt-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                    <div className="mt-2 rounded-md border border-[#e8edf5] bg-[#f8f9fb] px-3 py-2 text-xs text-[#5f6775] dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
+                      <span className="font-medium text-[#1b2330] dark:text-zinc-300">
                         Último comentario enviado:
                       </span>{" "}
                       {selected.reviewer_comment}
@@ -956,7 +1076,7 @@ export function TaskBoard({
                       required
                       defaultValue={selected.reviewer_comment ?? ""}
                       placeholder="Escribe un mensaje de retroalimentación para el supervisor…"
-                      className="resize-none rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="resize-none rounded-md border border-[#dfe7f3] bg-[#f8f9fb] px-3 py-2 text-sm text-[#1b2330] outline-none focus:ring-2 focus:ring-[#003373]/25 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <CommentSubmitButton
                       label={
@@ -975,8 +1095,8 @@ export function TaskBoard({
               )}
 
               {role === "usuario" && (
-                <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-black">
-                  <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                <div className="rounded-lg border border-[#e8edf5] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
                     Retroalimentación del revisor
                   </div>
                   {selected.reviewer_comment ? (
@@ -1002,10 +1122,10 @@ export function TaskBoard({
                   <section>
                     {deliveryFiles.length < MAX_EVIDENCE_FILES && (
                     <>
-                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
                       Subir evidencias
                     </h3>
-                    <div className="mt-2 rounded-2xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-900 dark:bg-zinc-900/30">
+                    <div className="mt-2 rounded-lg border border-[#e8edf5] bg-[#f8f9fb] p-3 dark:border-zinc-800 dark:bg-zinc-900/30">
                       <form
                         className="grid gap-3"
                         onSubmit={async (e) => {
@@ -1100,7 +1220,7 @@ export function TaskBoard({
                           value={selected.id}
                         />
                         <div className="grid gap-2">
-                          <label className="group relative block cursor-pointer rounded-2xl border-2 border-dashed border-zinc-300 bg-white px-4 py-6 text-center transition-colors hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/40">
+                          <label className="group relative block cursor-pointer rounded-lg border-2 border-dashed border-[#9FC2FF] bg-white px-4 py-6 text-center transition-colors hover:border-[#009ADD] hover:bg-[#EAF0FB]/40 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:border-[#009ADD] dark:hover:bg-zinc-900/40">
                             <input
                               ref={fileInputRef}
                               name="files"
@@ -1199,10 +1319,10 @@ export function TaskBoard({
                           type="submit"
                           disabled={selectedFiles.length === 0 || isUploading}
                           className={[
-                            "inline-flex h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-colors",
+                            "inline-flex h-10 w-full items-center justify-center rounded-md px-4 text-sm font-semibold text-white shadow-sm transition-colors",
                             selectedFiles.length === 0 || isUploading
-                              ? "cursor-not-allowed bg-zinc-400 hover:bg-zinc-400 dark:bg-zinc-700 dark:hover:bg-zinc-700"
-                              : "bg-zinc-950 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white",
+                              ? "cursor-not-allowed bg-[#9FC2FF] hover:bg-[#9FC2FF]"
+                              : "bg-[#003373] hover:bg-[#0A4A9E]",
                           ].join(" ")}
                         >
                           {isUploading
@@ -1258,7 +1378,119 @@ export function TaskBoard({
                       </div>
                     </section>
                   )}
+                </div>
               </div>
+
+              <aside className="shrink-0 overflow-y-auto border-t border-[#e8edf5] bg-[#f7f9fc] px-3 py-4 lg:w-[300px] lg:border-l lg:border-t-0 dark:border-zinc-800 dark:bg-zinc-900/50">
+                <p className="mb-2 px-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9aa3b2]">
+                  Detalles
+                </p>
+
+                <div className="space-y-0.5">
+                  <PropertyRow label="Estado">
+                    <span
+                      className="inline-flex rounded px-2 py-0.5 text-[11px] font-semibold text-white"
+                      style={{ backgroundColor: getStatusDot(selected) }}
+                    >
+                      {getTaskStatusLabel(selected)}
+                    </span>
+                  </PropertyRow>
+
+                  <PropertyRow label="Asignado">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar
+                        src={selected.avatar_url}
+                        alt={selected.assigned_to_email ?? "Asignado"}
+                        initials={
+                          selected.assigned_to_email
+                            ? initialsFromEmail(selected.assigned_to_email)
+                            : "??"
+                        }
+                        className="h-6 w-6 text-[8px]"
+                      />
+                      <span className="truncate text-[12px] font-medium text-[#1b2330] dark:text-zinc-100">
+                        {selected.assigned_to_email ?? "Sin asignar"}
+                      </span>
+                    </div>
+                  </PropertyRow>
+
+                  <PropertyRow
+                    label={
+                      isTaskCompleted(selected.status) || selected.reviewer_comment
+                        ? "Calificó"
+                        : "Revisor"
+                    }
+                  >
+                    {selected.revisor_id ||
+                    selected.revisor_display_name ||
+                    selected.revisor_email ? (
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Avatar
+                          src={selected.revisor_avatar_url}
+                          alt={
+                            selected.revisor_display_name ??
+                            selected.revisor_email ??
+                            "Revisor"
+                          }
+                          initials={
+                            selected.revisor_display_name ||
+                            selected.revisor_email ||
+                            "RV"
+                          }
+                          className="h-6 w-6 text-[8px]"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-[12px] font-medium text-[#1b2330] dark:text-zinc-100">
+                            {selected.revisor_display_name ??
+                              selected.revisor_email ??
+                              "Revisor"}
+                          </p>
+                          {selected.revisor_email &&
+                          selected.revisor_display_name &&
+                          selected.revisor_email !==
+                            selected.revisor_display_name.toLowerCase() ? (
+                            <p className="truncate text-[10px] text-[#8b93a1]">
+                              {selected.revisor_email}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-[12px] font-medium text-[#8b93a1]">
+                        Sin revisor
+                      </span>
+                    )}
+                  </PropertyRow>
+
+                  <PropertyRow label="Prioridad">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#1b2330] dark:text-zinc-100">
+                      <PriorityFlag priority={selected.priority} />
+                      {getPriorityOptionValue(selected.priority)}
+                    </span>
+                  </PropertyRow>
+
+                  <PropertyRow label="Fecha límite">
+                    <span
+                      className={[
+                        "text-[12px] font-semibold",
+                        getDueTone(selected.due_at, selected.status),
+                      ].join(" ")}
+                    >
+                      {formatShortDate(selected.due_at) || "Sin fecha"}
+                    </span>
+                  </PropertyRow>
+
+                  <PropertyRow label="Evidencias">
+                    <span className="text-[12px] font-semibold text-[#003373]">
+                      {hasDeliveryEvidence(selected)
+                        ? deliveryFiles.length > 0
+                          ? `${deliveryFiles.length} archivo${deliveryFiles.length === 1 ? "" : "s"}`
+                          : "Adjunto"
+                        : "Ninguna"}
+                    </span>
+                  </PropertyRow>
+                </div>
+              </aside>
             </div>
           </div>
         </div>

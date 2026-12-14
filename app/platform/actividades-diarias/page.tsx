@@ -10,7 +10,7 @@ import { buildActividadesSections } from "./sections";
 import type { ActividadesCatalogos } from "@/app/platform/actividades-diarias/tipos";
 import { SupervisorView } from "@/app/platform/actividades-diarias/supervisor/supervisor-view";
 import { ActivityEntryPanel } from "@/app/platform/actividades-diarias/activity-entry-panel";
-import { ActivityRecordsList } from "@/app/platform/actividades-diarias/activity-records-list";
+import { ReportHistory } from "@/app/platform/actividades-diarias/report-history";
 import { fetchActivityRecords } from "@/app/platform/actividades-diarias/activity-records";
 
 export const dynamic = "force-dynamic";
@@ -100,25 +100,25 @@ export default async function ActividadesDiariasPage() {
               Módulo de actividades
             </p>
             <h1 className="text-[30px] font-semibold tracking-[-0.04em] text-[#172033]">
-              Actividades diarias
+              Reporte diario de actividades
             </h1>
             <p className="mt-1.5 max-w-xl text-[14px] leading-6 text-[#707a8d]">
-              Consulta las actividades diarias que has registrado. Puedes agregar una nueva desde
-              el formulario lateral.
+              Consulta los reportes de tus turnos anteriores. Cada tarjeta es el reporte del día y
+              del turno, no la lista suelta de actividades.
             </p>
           </div>
           <ActivityEntryPanel
-            title="Nueva actividad diaria"
-            description="Captura los datos del turno una vez y agrega todas las actividades realizadas. Cada actividad lleva su propio PDF."
+            title="Nuevo reporte del turno"
+            description="Captura fecha, turno, puesto y tipo, registra la actividad con su evidencia y sigue agregando las demás sin salir de esta pantalla."
             buttonLabel="Registrar actividad"
           >
             <SupervisorView userId={user.id} catalogos={catalogos} />
           </ActivityEntryPanel>
         </div>
 
-        <ActivityRecordsList
+        <ReportHistory
           rows={rows}
-          emptyDescription="Cuando registres una actividad diaria, aparecerá aquí con su fecha, detalles y PDF adjunto."
+          emptyDescription="Cuando registres las actividades de un turno, aquí verás el reporte de ese día y de ese turno."
         />
       </div>
     </PlatformShell>

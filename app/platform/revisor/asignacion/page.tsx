@@ -921,22 +921,18 @@ export default async function AsignacionPage() {
       currentUserId={user.id}
       currentUserEmail={user.email ?? undefined}
     >
-      <div className="mx-auto w-full max-w-[1400px] px-0 md:px-0 flex flex-col">
-        <div className="w-full flex-shrink-0">
-          <AsignacionForm
-            currentUserId={user.id}
-            currentUserEmail={user.email ?? undefined}
-            currentUserAvatarUrl={revisorAvatarUrl}
-            matrizOptions={matrizOptions}
-            supervisores={supervisores.map((s) => ({
-              id: s.id,
-              email: s.email,
-              displayName: s.displayName,
-              avatarUrl: s.avatarUrl,
-            }))}
-          />
-        </div>
-      </div>
+      <AsignacionForm
+        currentUserId={user.id}
+        currentUserEmail={user.email ?? undefined}
+        currentUserAvatarUrl={revisorAvatarUrl}
+        matrizOptions={matrizOptions}
+        supervisores={supervisores.map((s) => ({
+          id: s.id,
+          email: s.email,
+          displayName: s.displayName,
+          avatarUrl: s.avatarUrl,
+        }))}
+      />
     </PlatformShell>
   );
 }

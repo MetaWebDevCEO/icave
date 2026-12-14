@@ -8,47 +8,11 @@ import {
 import { createClient } from "@/utils/supabase/server";
 import { resolveRoleForUser } from "@/lib/platform-roles";
 import { parseSubmissionFiles } from "@/lib/submission-files";
+import { createPlatformNotification } from "@/lib/notificaciones";
 
 export type ReturnToPendingResult =
   | { ok: true; notified: boolean }
   | { ok: false; error: string };
-
-/**
- * Envía la notificación al supervisor dueño de la actividad.
- * Es "best effort": si la tabla `notificaciones` todavía no existe,
- * la devolución de la actividad NO se bloquea.
- */
-async function notifySupervisor(
-  client: SupabaseClient,
-  input: {
-    email: string | null;
-    title: string | null;
-    assignmentId: string;
-    reason: string;
-  }
-): Promise<boolean> {
-  const email = (input.email ?? "").trim().toLowerCase();
-  if (!email) return false;
-
-  try {
-    const { error } = await client.from("notificaciones").insert({
-      user_email: email,
-      type: "actividad_devuelta",
-      title: "Actividad devuelta a pendiente",
-      body: `${input.title ?? "Actividad"} — Motivo: ${input.reason}`,
-      assignment_id: input.assignmentId,
-      href: "/platform/task?status=pending",
-    });
-    if (error) {
-      console.error("[returnAssignmentToPending] notificación:", error.message);
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.error("[returnAssignmentToPending] notificación:", error);
-    return false;
-  }
-}
 
 /**
  * Regresa una actividad entregada a "Pendiente" cuando el revisor detecta
@@ -134,11 +98,13 @@ export async function returnAssignmentToPending(
   if (updated.error && admin) updated = await tryUpdate(admin);
   if (updated.error) return { ok: false, error: updated.error.message };
 
-  const notified = await notifySupervisor(admin ?? supabase, {
-    email: row.assigned_to_email ?? null,
-    title: row.title ?? null,
+  const notified = await createPlatformNotification(admin ?? supabase, {
+    userEmail: row.assigned_to_email ?? null,
+    type: "actividad_devuelta",
+    title: "Actividad devuelta a pendiente",
+    body: `${row.title ?? "Actividad"} — Motivo: ${reason}`,
     assignmentId,
-    reason,
+    href: "/platform/task?status=pending",
   });
 
   revalidatePath("/platform/task");

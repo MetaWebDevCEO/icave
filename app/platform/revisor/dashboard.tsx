@@ -1,24 +1,26 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Cell,
-  Pie,
-  PieChart,
-} from "recharts";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
+  AnalyticsFrame,
+  AreaTrend,
+  BLUE,
+  CYAN,
+  Donut,
+  LoadBars,
+  MIST,
+  NAVY,
+  MonthSwitcher,
+  PeriodPills,
+  Rings,
+  SolidBars,
+  Sparkline,
+  analyticsCard,
+  useCount,
+} from "@/components/ui/icave-analytics";
 
-// ----- Tipos -----
 type Kpis = {
   total: number;
   completadas: number;
@@ -34,6 +36,7 @@ type SupervisorCumplimiento = {
   total: number;
   completadas: number;
   avance: number;
+  avatarUrl?: string | null;
 };
 
 type DailyPoint = {
@@ -57,590 +60,244 @@ type Props = {
   dailySeries: DailyPoint[];
   impactoAlto: ImpactoAlto;
   selectedMonth: string;
+  isCurrentMonth?: boolean;
 };
 
-// Paleta de colores (editorial: negro, gris, ámbar, rojo, verde, azul)
-const PALETTE = ["#0a0a0a", "#737373", "#d97706", "#dc2626", "#16a34a", "#2563eb"];
+type Period = "semanal" | "mensual" | "trimestral";
 
-// ----- KPI Card -----
-function KpiCard({
-  label,
-  value,
-  tone,
-  hint,
-}: {
-  label: string;
-  value: number | string;
-  tone?: "default" | "muted" | "danger" | "success";
-  hint?: string;
-}) {
-  const valueColor =
-    tone === "danger"
-      ? "text-red-600"
-      : tone === "success"
-        ? "text-green-600"
-        : "text-foreground";
-  return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-border/60 bg-background p-5">
-      <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-        {label}
-      </span>
-      <span
-        className={`text-3xl font-semibold tracking-tight ${valueColor}`}
-      >
-        {value}
-      </span>
-      {hint ? (
-        <span className="text-xs text-muted-foreground">{hint}</span>
-      ) : null}
-    </div>
-  );
+function monthNameOf(selectedMonth: string) {
+  const [year, month] = selectedMonth.split("-").map(Number);
+  return new Date(Date.UTC(year, (month ?? 1) - 1, 1)).toLocaleDateString("es-MX", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
-// ----- 1. Cumplimiento por supervisor (0-100%) -----
-const CUMPLIMIENTO_PAGE_SIZE = 9;
-const CUMPLIMIENTO_GRID_ROWS = 10;
-
-function cumplimientoTone(avance: number) {
-  if (avance >= 75) {
-    return {
-      block: "bg-green-600",
-      text: "text-green-600",
-      badge: "bg-green-50 text-green-700 ring-green-200 dark:bg-green-950/40 dark:text-green-200 dark:ring-green-900",
-    };
+function groupDays(series: DailyPoint[], size: number) {
+  const buckets: { label: string; creadas: number; entregadas: number; completadas: number }[] = [];
+  for (let index = 0; index < series.length; index += size) {
+    const slice = series.slice(index, index + size);
+    const start = slice[0]?.dia ?? "";
+    const end = slice[slice.length - 1]?.dia ?? start;
+    buckets.push({
+      label: start === end ? start : `${start}–${end}`,
+      creadas: slice.reduce((sum, point) => sum + point.creadas, 0),
+      entregadas: slice.reduce((sum, point) => sum + point.entregadas, 0),
+      completadas: slice.reduce((sum, point) => sum + point.completadas, 0),
+    });
   }
-  if (avance >= 50) {
-    return {
-      block: "bg-amber-500",
-      text: "text-amber-600",
-      badge: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900",
-    };
-  }
-  return {
-    block: "bg-red-500",
-    text: "text-red-600",
-    badge: "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900",
-  };
+  return buckets;
 }
 
-function CumplimientoSupervisores({ data }: { data: SupervisorCumplimiento[] }) {
-  const [page, setPage] = useState(0);
-
-  if (data.length === 0) {
-    return <Empty />;
-  }
-
-  const totalPages = Math.max(1, Math.ceil(data.length / CUMPLIMIENTO_PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages - 1);
-  const start = currentPage * CUMPLIMIENTO_PAGE_SIZE;
-  const visible = data.slice(start, start + CUMPLIMIENTO_PAGE_SIZE);
-  const rangeStart = start + 1;
-  const rangeEnd = Math.min(start + CUMPLIMIENTO_PAGE_SIZE, data.length);
-
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      {/* Leyenda de umbrales */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-green-600" />
-          ≥75% óptimo
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-amber-500" />
-          50–74% en riesgo
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-red-500" />
-          &lt;50% crítico
-        </span>
-      </div>
-
-      {/* Vista por bloques, acomodada de lado */}
-      <div className="flex-1 rounded-2xl border border-border/60 bg-zinc-50/60 p-3 dark:bg-zinc-950/30">
-        <div className="flex h-full min-h-[208px] items-end gap-2">
-        {visible.map((s) => {
-          const tone = cumplimientoTone(s.avance);
-          const filled = Math.max(
-            0,
-            Math.min(CUMPLIMIENTO_GRID_ROWS, Math.round(s.avance / 10))
-          );
-          return (
-            <div
-              key={s.email}
-              className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
-              title={`${s.label} · ${s.completadas}/${s.total} · ${s.avance}%`}
-            >
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset ${tone.badge}`}
-              >
-                {s.avance}%
-              </span>
-
-              <div className="flex h-[136px] flex-col-reverse gap-[3px]">
-                {Array.from({ length: CUMPLIMIENTO_GRID_ROWS }).map((_, idx) => (
-                  <div
-                    key={`${s.email}-${idx}`}
-                    className={`h-3 w-6 rounded-[3px] transition-colors ${
-                      idx < filled
-                        ? tone.block
-                        : "bg-zinc-200/90 dark:bg-zinc-800"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <div className="flex flex-col items-center gap-0.5 text-center">
-                <span
-                  className="max-w-[64px] truncate text-[10px] font-medium text-foreground"
-                  title={s.email}
-                >
-                  {s.label}
-                </span>
-                <span className="font-mono text-[9px] tabular-nums text-muted-foreground">
-                  {s.completadas}/{s.total}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-        </div>
-      </div>
-
-      {/* Controles de paginación */}
-      {totalPages > 1 ? (
-        <div className="flex items-center justify-between border-t border-border/60 pt-3">
-          <span className="text-[11px] tabular-nums text-muted-foreground">
-            Mostrando {rangeStart}–{rangeEnd} de {data.length}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPage(Math.max(0, currentPage - 1))}
-              disabled={currentPage === 0}
-              aria-label="Página anterior"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-zinc-800"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
-            </button>
-            <span className="min-w-12 text-center text-[11px] tabular-nums text-muted-foreground">
-              {currentPage + 1} / {totalPages}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
-              disabled={currentPage >= totalPages - 1}
-              aria-label="Página siguiente"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-zinc-800"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// ----- 2. Días de actividad del mes en curso (Area chart estilo Evil Charts) -----
-function DailyActivityChart({ data }: { data: DailyPoint[] }) {
-  const config = {
-    creadas: { label: "Creadas", color: "#f59e0b" },
-    entregadas: { label: "Entregadas", color: "#7c3aed" },
-    completadas: { label: "Completadas", color: "#16a34a" },
-  } satisfies ChartConfig;
-
-  const hasAny = data.some((d) => d.total > 0);
-  if (!hasAny) return <Empty />;
-
-  const maxY = Math.max(...data.map((d) => Math.max(d.creadas, d.entregadas, d.completadas)), 1);
-
-  return (
-    <ChartContainer config={config} className="h-[240px] w-full xl:h-[260px]">
-      <AreaChart data={data} margin={{ top: 10, right: 8, left: -8, bottom: 0 }}>
-        <defs>
-          <linearGradient id="dailyCreatedFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(245, 158, 11, 0.35)" />
-            <stop offset="100%" stopColor="rgba(245, 158, 11, 0.03)" />
-          </linearGradient>
-          <linearGradient id="dailyDeliveredFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(124, 58, 237, 0.4)" />
-            <stop offset="100%" stopColor="rgba(124, 58, 237, 0.04)" />
-          </linearGradient>
-          <linearGradient id="dailyCompletedFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(22, 163, 74, 0.32)" />
-            <stop offset="100%" stopColor="rgba(22, 163, 74, 0.03)" />
-          </linearGradient>
-        </defs>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(161, 161, 170, 0.22)" />
-        <XAxis
-          dataKey="dia"
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          tick={{ fontSize: 10 }}
-          interval={data.length > 20 ? 2 : data.length > 10 ? 1 : 0}
-        />
-        <YAxis
-          tickLine={false}
-          axisLine={false}
-          width={28}
-          allowDecimals={false}
-          domain={[0, maxY]}
-        />
-        <ChartTooltip content={<ChartTooltipContent indicator="dashed" />} />
-        <Area
-          type="monotone"
-          dataKey="creadas"
-          stroke="rgba(245, 158, 11, 0.95)"
-          fill="url(#dailyCreatedFill)"
-          strokeWidth={2.5}
-          dot={false}
-          activeDot={{ r: 4, fill: "rgba(245, 158, 11, 0.95)" }}
-        />
-        <Area
-          type="monotone"
-          dataKey="entregadas"
-          stroke="rgba(124, 58, 237, 0.95)"
-          fill="url(#dailyDeliveredFill)"
-          strokeWidth={2.5}
-          dot={false}
-          activeDot={{ r: 4, fill: "rgba(124, 58, 237, 0.95)" }}
-        />
-        <Area
-          type="monotone"
-          dataKey="completadas"
-          stroke="rgba(22, 163, 74, 0.95)"
-          fill="url(#dailyCompletedFill)"
-          strokeWidth={2.5}
-          dot={false}
-          activeDot={{ r: 4, fill: "rgba(22, 163, 74, 0.95)" }}
-        />
-      </AreaChart>
-    </ChartContainer>
-  );
-}
-
-// ----- 3. Clasificación de Impacto (tareas creadas por prioridad) -----
-const IMPACTO_STYLE: Record<string, { fill: string; stroke: string }> = {
-  urgente: { fill: "rgba(220, 38, 38, 0.35)", stroke: "rgba(220, 38, 38, 0.6)" },
-  medio: { fill: "rgba(245, 158, 11, 0.35)", stroke: "rgba(245, 158, 11, 0.6)" },
-  noUrgente: { fill: "rgba(22, 163, 74, 0.35)", stroke: "rgba(22, 163, 74, 0.6)" },
-};
-
-function ImpactoAltoChart({ data }: { data: ImpactoAlto }) {
-  const pieData = [
-    { name: "Urgente", value: data.urgente, key: "urgente" },
-    { name: "Medio", value: data.medio, key: "medio" },
-    { name: "No Urgente", value: data.noUrgente, key: "noUrgente" },
-  ].filter((d) => d.value > 0);
-
-  const config = {
-    urgente: { label: "Urgente", color: "#dc2626" },
-    medio: { label: "Medio", color: "#f59e0b" },
-    noUrgente: { label: "No Urgente", color: "#16a34a" },
-  } satisfies ChartConfig;
-
-  const percent = (value: number) =>
-    data.total > 0 ? Math.round((value / data.total) * 100) : 0;
-
-  if (data.total === 0) {
-    return <Empty />;
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <ChartContainer config={config} className="h-[160px] w-full xl:h-[170px]">
-        <PieChart>
-          <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-          <Pie
-            data={pieData}
-            dataKey="value"
-            nameKey="name"
-            innerRadius={38}
-            outerRadius={68}
-            paddingAngle={2}
-            stroke="none"
-          >
-            {pieData.map((s) => (
-              <Cell
-                key={s.key}
-                fill={IMPACTO_STYLE[s.key].fill}
-                stroke={IMPACTO_STYLE[s.key].stroke}
-                strokeWidth={1}
-              />
-            ))}
-          </Pie>
-        </PieChart>
-      </ChartContainer>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-red-50 p-2.5 ring-1 ring-inset ring-red-200 dark:bg-red-950/30 dark:ring-red-900">
-          <div className="text-xl font-semibold text-red-700 dark:text-red-200">{data.urgente}</div>
-          <div className="text-[11px] uppercase tracking-wide text-red-700/70 dark:text-red-200/70">
-            Urgente
-          </div>
-          <div className="mt-1 text-[11px] text-red-700/80 dark:text-red-200/80">
-            {percent(data.urgente)}%
-          </div>
-        </div>
-        <div className="rounded-lg bg-amber-50 p-2.5 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900">
-          <div className="text-xl font-semibold text-amber-700 dark:text-amber-200">{data.medio}</div>
-          <div className="text-[11px] uppercase tracking-wide text-amber-700/70 dark:text-amber-200/70">
-            Medio
-          </div>
-          <div className="mt-1 text-[11px] text-amber-700/80 dark:text-amber-200/80">
-            {percent(data.medio)}%
-          </div>
-        </div>
-        <div className="rounded-lg bg-emerald-50 p-2.5 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/30 dark:ring-emerald-900">
-          <div className="text-xl font-semibold text-emerald-700 dark:text-emerald-200">{data.noUrgente}</div>
-          <div className="text-[11px] uppercase tracking-wide text-emerald-700/70 dark:text-emerald-200/70">
-            No Urgente
-          </div>
-          <div className="mt-1 text-[11px] text-emerald-700/80 dark:text-emerald-200/80">
-            {percent(data.noUrgente)}%
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ProgressRing({
-  value,
-  size,
-  dotSize,
-  dotCount,
-  color,
-  trackColor = "rgba(161, 161, 170, 0.22)",
-  children,
-}: {
-  value: number;
-  size: number;
-  dotSize: number;
-  dotCount: number;
-  color: string;
-  trackColor?: string;
-  children?: ReactNode;
-}) {
-  const toStablePx = (n: number) => `${Math.round(n * 10000) / 10000}px`;
-  const normalized = Math.max(0, Math.min(100, value));
-  const activeDots = Math.round((normalized / 100) * dotCount);
-  const radius = size / 2 - dotSize * 1.4;
-  const center = size / 2;
-  const startAngle = 225;
-  const innerSize = size - dotSize * 5.5;
-
-  return (
-    <div
-      className="relative flex items-center justify-center"
-      style={{ width: size, height: size }}
-    >
-      {Array.from({ length: dotCount }).map((_, idx) => {
-        const angle = ((startAngle + (idx * 360) / dotCount) * Math.PI) / 180;
-        const x = center + radius * Math.cos(angle);
-        const y = center + radius * Math.sin(angle);
-        return (
-          <span
-            key={idx}
-            className="absolute rounded-full"
-            style={{
-              left: toStablePx(x),
-              top: toStablePx(y),
-              width: toStablePx(dotSize),
-              height: toStablePx(dotSize),
-              transform: "translate(-50%, -50%)",
-              backgroundColor: idx < activeDots ? color : trackColor,
-            }}
-          />
-        );
-      })}
-      <div
-        className="absolute rounded-full bg-background"
-        style={{ width: toStablePx(innerSize), height: toStablePx(innerSize) }}
-      />
-      {children ? <div className="absolute inset-0 flex items-center justify-center">{children}</div> : null}
-    </div>
-  );
-}
-
-// ----- 4. Promedio de cumplimiento -----
-function PromedioCumplimientoChart({
-  data,
-}: {
-  data: SupervisorCumplimiento[];
-}) {
-  if (data.length === 0) {
-    return <Empty />;
-  }
-
-  const totalAsignadas = data.reduce((acc, s) => acc + s.total, 0);
-  const totalCompletadas = data.reduce((acc, s) => acc + s.completadas, 0);
-  const promedio = totalAsignadas > 0 ? Math.round((totalCompletadas / totalAsignadas) * 100) : 0;
-  const optimos = data.filter((s) => s.avance >= 85).length;
-  const enRiesgo = data.filter((s) => s.avance >= 50 && s.avance < 85).length;
-  const criticos = data.filter((s) => s.avance < 50).length;
-  const tone =
-    promedio >= 85
-      ? {
-          stroke: "#16a34a",
-          soft: "bg-green-50 text-green-700 ring-green-200 dark:bg-green-950/40 dark:text-green-200 dark:ring-green-900",
-        }
-      : promedio >= 50
-        ? {
-            stroke: "#f59e0b",
-            soft: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900",
-          }
-        : {
-            stroke: "#dc2626",
-            soft: "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900",
-          };
-
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background p-4">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="text-lg font-semibold tracking-tight">
-          Promedio de cumplimiento
-        </h2>
-      </div>
-      <div className="rounded-2xl border border-border/60 bg-zinc-50/70 p-3 dark:bg-zinc-950/30">
-        <div className="flex flex-col items-center justify-center gap-4">
-          <ProgressRing value={promedio} size={190} dotSize={9} dotCount={36} color={tone.stroke}>
-            <div className="flex max-w-[112px] flex-col items-center gap-1 text-center">
-              <span className="text-4xl font-semibold tracking-tight text-foreground">
-                {promedio}%
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {totalCompletadas} de {totalAsignadas}
-              </span>
-              <span className="text-[11px] leading-4 text-muted-foreground">
-                actividades completadas
-              </span>
-            </div>
-          </ProgressRing>
-
-          <div className="grid w-full grid-cols-3 gap-2">
-            <div className="rounded-xl bg-background/90 px-2.5 py-2.5 text-center ring-1 ring-inset ring-border/60">
-              <div className="text-base font-semibold text-green-600">{optimos}</div>
-              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                  Optimos
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-background/90 px-2.5 py-2.5 text-center ring-1 ring-inset ring-border/60">
-              <div className="text-base font-semibold text-amber-600">{enRiesgo}</div>
-              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                  En riesgo
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-background/90 px-2.5 py-2.5 text-center ring-1 ring-inset ring-border/60">
-              <div className="text-base font-semibold text-red-600">{criticos}</div>
-              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                  Criticos
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ----- Página principal -----
 export function RevisorDashboard({
   kpis,
   cumplimientoSupervisores,
   dailySeries,
   impactoAlto,
   selectedMonth,
+  isCurrentMonth = true,
 }: Props) {
-  const monthName = (() => {
-    const [y, m] = selectedMonth.split("-").map(Number);
-    const d = new Date(Date.UTC(y, m - 1, 1));
-    return d.toLocaleDateString("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
-  })();
+  const [period, setPeriod] = useState<Period>("semanal");
+  const monthName = monthNameOf(selectedMonth);
+  const avanceShown = useCount(kpis.avance);
+  const totalShown = useCount(kpis.total);
+  const teamShown = useCount(cumplimientoSupervisores.length);
+  const vencidasShown = useCount(kpis.vencidas);
+
+  const trend = useMemo(() => {
+    const today = new Date();
+    const currentKey = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`;
+    const limit = currentKey === selectedMonth ? today.getUTCDate() : dailySeries.length;
+    const elapsed = dailySeries.filter((point) => Number(point.dia) <= limit);
+    const source = elapsed.length > 0 ? elapsed : dailySeries;
+    if (period === "semanal") {
+      return source.slice(-7).map((point) => ({
+        label: point.dia,
+        creadas: point.creadas,
+        entregadas: point.entregadas,
+        completadas: point.completadas,
+      }));
+    }
+    if (period === "mensual") return groupDays(source, 7);
+    return groupDays(source, Math.max(1, Math.ceil(source.length / 3)));
+  }, [dailySeries, period, selectedMonth]);
+
+  const rate = (value: number) => (kpis.total > 0 ? (value / kpis.total) * 100 : 0);
+  const avatarPeople = cumplimientoSupervisores.slice(0, 4);
+  const PAGE_SIZE = 5;
+  const totalPages = Math.max(1, Math.ceil(cumplimientoSupervisores.length / PAGE_SIZE));
+  const [loadPage, setLoadPage] = useState(0);
+  useEffect(() => {
+    setLoadPage(0);
+  }, [selectedMonth, cumplimientoSupervisores.length]);
+  const page = Math.min(loadPage, totalPages - 1);
+  const people = cumplimientoSupervisores.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const rangeStart = cumplimientoSupervisores.length === 0 ? 0 : page * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(page * PAGE_SIZE + PAGE_SIZE, cumplimientoSupervisores.length);
 
   return (
-    <div className="flex flex-col gap-4 p-4 xl:max-h-[calc(100dvh-7.5rem)] xl:overflow-y-auto">
-      {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Cumplimiento, actividad e impacto de las asignaciones · {monthName}
+    <AnalyticsFrame>
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-3 pl-12 md:pl-0">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Actividades programadas</p>
+          <h1 className="truncate text-lg font-semibold capitalize tracking-[-0.03em]">{monthName}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthSwitcher selectedMonth={selectedMonth} />
+          <p className="text-right text-xs text-[#5f6775]">
+            {isCurrentMonth ? "Mes actual" : "Mes anterior"}
+            <span className="mt-1 block font-medium text-[#0A4A9E]">{kpis.enCurso} en curso</span>
           </p>
         </div>
-      </div>
+      </header>
 
-      {/* Fila 1: Cumplimiento por supervisor + promedio general */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background p-4 lg:col-span-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold tracking-tight">
-              Cumplimiento de Actividades
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              Por supervisor · 0–100%
-            </span>
+      <section className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+        <article className={`${analyticsCard} flex items-center justify-between gap-3 px-4 py-3`}>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Avance</p>
+            <p className="mt-1 text-3xl font-semibold tracking-[-0.04em] tabular-nums">{avanceShown}%</p>
+            <p className="mt-1 text-xs font-medium text-[#0A4A9E]">{kpis.completadas} de {kpis.total}</p>
           </div>
-          <CumplimientoSupervisores data={cumplimientoSupervisores} />
-        </div>
-
-        <PromedioCumplimientoChart data={cumplimientoSupervisores} />
-      </div>
-
-      {/* Fila 2: Días de actividad + Clasificación de impacto */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background p-4 lg:col-span-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold tracking-tight">
-              Días de Actividad
-            </h2>
-            <span className="text-xs text-muted-foreground">Mes en curso</span>
+          <Donut value={kpis.avance} />
+        </article>
+        <article className={`${analyticsCard} flex items-center justify-between gap-3 px-4 py-3`}>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Asignadas</p>
+            <p className="mt-1 text-3xl font-semibold tracking-[-0.04em] tabular-nums">{totalShown}</p>
+            <p className="mt-1 text-xs text-slate-400">Del mes</p>
           </div>
-          <DailyActivityChart data={dailySeries} />
-        </div>
-
-        <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background p-4">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold tracking-tight">
-              Clasificación de Impacto
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              Creadas · {impactoAlto.total}
-            </span>
+          <Sparkline values={dailySeries.slice(-7).map((point) => point.creadas)} />
+        </article>
+        <article className={`${analyticsCard} flex items-center justify-between gap-3 px-4 py-3`}>
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Supervisores</p>
+            <p className="mt-1 text-3xl font-semibold tracking-[-0.04em] tabular-nums">{teamShown}</p>
+            <p className="mt-1 truncate text-xs text-slate-400">{avatarPeople[0]?.label ?? "Sin equipo"}</p>
           </div>
-          <ImpactoAltoChart data={impactoAlto} />
-        </div>
-      </div>
-    </div>
-  );
-}
+          <div className="flex shrink-0 -space-x-2">
+            {(avatarPeople.length > 0
+              ? avatarPeople
+              : [{ label: "—", email: "empty", avatarUrl: null as string | null }]
+            ).map((person) => (
+              <Avatar
+                key={person.email}
+                src={person.avatarUrl}
+                alt={person.label}
+                initials={person.label}
+                className="h-8 w-8 text-[10px] ring-2 ring-white dark:ring-zinc-950"
+              />
+            ))}
+          </div>
+        </article>
+        <article className={`${analyticsCard} flex items-center justify-between gap-3 px-4 py-3`}>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Vencidas</p>
+            <p className="mt-1 text-3xl font-semibold tracking-[-0.04em] tabular-nums">{vencidasShown}</p>
+            <p className="mt-1 text-xs text-slate-400">{kpis.pendientes} pendientes</p>
+          </div>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#EAF0FB] text-[#003373]">
+            <AlertTriangle className="h-5 w-5" />
+          </span>
+        </article>
+      </section>
 
-function Empty() {
-  return (
-    <div className="flex h-[200px] items-center justify-center text-sm text-muted-foreground">
-      Sin datos para mostrar
-    </div>
+      <section className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 lg:grid-rows-2 lg:overflow-hidden">
+        <article className={`${analyticsCard} flex min-h-[240px] flex-col p-4 lg:col-span-8 lg:min-h-0`}>
+          <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold tracking-tight">Tendencia del mes</h2>
+              <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#003373]" /> Creadas</span>
+                <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#009ADD]" /> Entregadas</span>
+                <span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-[#9FC2FF]" /> Completadas</span>
+              </div>
+            </div>
+            <PeriodPills value={period} onChange={setPeriod} />
+          </div>
+          <AreaTrend
+            data={trend}
+            series={[
+              { key: "creadas", name: "Creadas", color: NAVY },
+              { key: "entregadas", name: "Entregadas", color: CYAN },
+              { key: "completadas", name: "Completadas", color: MIST },
+            ]}
+          />
+        </article>
+
+        <article className={`${analyticsCard} flex min-h-[240px] flex-col p-4 lg:col-span-4 lg:min-h-0`}>
+          <h2 className="shrink-0 text-sm font-semibold tracking-tight">Metas del mes</h2>
+          <p className="shrink-0 text-[11px] text-slate-400">Completadas, en curso y pendientes</p>
+          <Rings
+            items={[
+              { label: "Completadas", value: kpis.avance, color: NAVY, hint: `${kpis.completadas} cerradas` },
+              { label: "En curso", value: rate(kpis.enCurso), color: CYAN, hint: `${kpis.enCurso} activas` },
+              { label: "Pendientes", value: rate(kpis.pendientes), color: BLUE, hint: `${kpis.pendientes} sin cerrar` },
+            ]}
+          />
+        </article>
+
+        <article className={`${analyticsCard} flex min-h-[220px] flex-col p-4 lg:col-span-6 lg:min-h-0`}>
+          <h2 className="shrink-0 text-sm font-semibold tracking-tight">Impacto</h2>
+          <p className="shrink-0 text-[11px] text-slate-400">{impactoAlto.total} asignaciones por prioridad</p>
+          <SolidBars
+            data={[
+              { label: "Urgente", value: impactoAlto.urgente },
+              { label: "Medio", value: impactoAlto.medio },
+              { label: "No urgente", value: impactoAlto.noUrgente },
+            ]}
+          />
+        </article>
+
+        <article className={`${analyticsCard} flex min-h-[220px] flex-col p-4 lg:col-span-6 lg:min-h-0`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold tracking-tight">Balance de carga</h2>
+              <p className="text-[11px] text-slate-400">
+                {cumplimientoSupervisores.length === 0
+                  ? "Sin supervisores"
+                  : `${rangeStart}–${rangeEnd} de ${cumplimientoSupervisores.length}`}
+              </p>
+            </div>
+            {totalPages > 1 ? (
+              <div className="flex shrink-0 items-center gap-1 rounded-full border border-slate-200/60 bg-[#f4f5f7] p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <button
+                  type="button"
+                  aria-label="Supervisores anteriores"
+                  disabled={page <= 0}
+                  onClick={() => setLoadPage((current) => Math.max(0, current - 1))}
+                  className="grid h-7 w-7 place-items-center rounded-full text-[#003373] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-zinc-800"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="min-w-[2.5rem] text-center text-[11px] font-semibold tabular-nums text-[#003373]">
+                  {page + 1}/{totalPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Siguientes supervisores"
+                  disabled={page >= totalPages - 1}
+                  onClick={() => setLoadPage((current) => Math.min(totalPages - 1, current + 1))}
+                  className="grid h-7 w-7 place-items-center rounded-full text-[#003373] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-zinc-800"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400">Cumplimiento</span>
+            )}
+          </div>
+          <LoadBars
+            token={`${page}-${people.map((person) => `${person.email}:${person.avance}`).join("-")}`}
+            max={100}
+            items={people.map((person) => ({
+              label: person.label,
+              value: person.avance,
+              avatarUrl: person.avatarUrl ?? null,
+            }))}
+          />
+        </article>
+      </section>
+    </AnalyticsFrame>
   );
 }

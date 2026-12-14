@@ -12,6 +12,7 @@ import {
   buildPlainEmail,
   getFromAddress,
 } from "@/lib/email";
+import { createPlatformNotification } from "@/lib/notificaciones";
 
 export type AttachmentFileInput = {
   name: string;
@@ -652,6 +653,18 @@ export async function createAssignment(
     console.error("[createAssignment] Insert falló. Error:", insertError, "Candidates tried:", priorityCandidates);
     return { ok: false, error: detail };
   }
+
+  // Notificación interna en plataforma (bandeja del supervisor).
+  await createPlatformNotification(admin ?? sb, {
+    userEmail: superEmail,
+    type: "actividad_asignada",
+    title: "Nueva actividad asignada",
+    body: insertedTitle || "Tienes una nueva actividad pendiente de entrega.",
+    assignmentId: insertedId,
+    href: `/platform/task?status=all&assignment_id=${encodeURIComponent(insertedId)}`,
+  });
+  revalidatePath("/platform/settings/notificaciones");
+  revalidatePath("/platform/settings/notificacion");
 
   // ----------------------------------------------------------------
   // 4. ✉️  NOTIFICAR POR CORREO al SUPERVISOR (NO BLOQUEAR RESPUESTA HTTP)

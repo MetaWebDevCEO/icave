@@ -32,6 +32,16 @@ import {
   stripLegacyEntregaLines,
   type SubmissionFile,
 } from "@/lib/submission-files";
+import {
+  attachAvatarsToAssignments,
+  attachReviewersToAssignments,
+  resolveAvatarUrlByEmail,
+  resolveReviewerProfilesById,
+} from "@/app/platform/task/resolve-avatars";
+import {
+  createPlatformNotification,
+  resolveUserEmailById,
+} from "@/lib/notificaciones";
 
 export const revalidate = 60;
 
@@ -321,7 +331,9 @@ async function submitWork(formData: FormData) {
   const fetchVerify = async (client: SupabaseClient) => {
     const extended = await client
       .from("asignaciones")
-      .select("id, assigned_to_email, submission_path, submission_files, description")
+      .select(
+        "id, title, assigned_to_email, revisor_id, submission_path, submission_files, description"
+      )
       .eq("id", assignmentId)
       .maybeSingle();
 
@@ -329,7 +341,7 @@ async function submitWork(formData: FormData) {
 
     return client
       .from("asignaciones")
-      .select("id, assigned_to_email, description")
+      .select("id, title, assigned_to_email, revisor_id, description")
       .eq("id", assignmentId)
       .maybeSingle();
   };
@@ -337,7 +349,9 @@ async function submitWork(formData: FormData) {
   const verifyA = await fetchVerify(supabase);
   let verifyRow = verifyA.data as
     | {
+        title?: string | null;
         assigned_to_email?: string | null;
+        revisor_id?: string | null;
         submission_path?: string | null;
         submission_files?: unknown;
         description?: string | null;
@@ -349,7 +363,9 @@ async function submitWork(formData: FormData) {
     const verifyB = await fetchVerify(admin);
     verifyRow = verifyB.data as
       | {
+          title?: string | null;
           assigned_to_email?: string | null;
+          revisor_id?: string | null;
           submission_path?: string | null;
           submission_files?: unknown;
           description?: string | null;
@@ -405,6 +421,21 @@ async function submitWork(formData: FormData) {
     console.error("[submitWork] error al guardar en DB:", updateError.message);
     redirect("/platform/task?error=" + encodeURIComponent(updateError.message));
   }
+
+  const revisorEmail = await resolveUserEmailById(
+    admin,
+    verifyRow?.revisor_id ?? null
+  );
+  await createPlatformNotification(admin ?? supabase, {
+    userEmail: revisorEmail,
+    type: "actividad_entregada",
+    title: "Nueva entrega de actividad",
+    body: `${verifyRow?.title ?? "Actividad"} — ${userEmail} subió evidencia.`,
+    assignmentId,
+    href: `/platform/revisor/task?status=delivered&assignment_id=${encodeURIComponent(assignmentId)}`,
+  });
+  revalidatePath("/platform/settings/notificaciones");
+  revalidatePath("/platform/settings/notificacion");
 
   console.log("[submitWork] entrega guardada correctamente con", uploadedEvidence.length, "archivos");
   redirect("/platform/task");
@@ -557,20 +588,28 @@ async function saveComment(formData: FormData) {
 
   const verifyA = await supabase
     .from("asignaciones")
-    .select("id")
+    .select("id, title, assigned_to_email")
     .eq("id", assignmentId)
     .maybeSingle();
 
-  let row = verifyA.data as { id?: string | null } | null;
+  let row = verifyA.data as {
+    id?: string | null;
+    title?: string | null;
+    assigned_to_email?: string | null;
+  } | null;
   let rowError = verifyA.error;
 
   if ((!row || rowError) && admin) {
     const verifyB = await admin
       .from("asignaciones")
-      .select("id")
+      .select("id, title, assigned_to_email")
       .eq("id", assignmentId)
       .maybeSingle();
-    row = verifyB.data as { id?: string | null } | null;
+    row = verifyB.data as {
+      id?: string | null;
+      title?: string | null;
+      assigned_to_email?: string | null;
+    } | null;
     rowError = verifyB.error;
   }
 
@@ -615,7 +654,17 @@ async function saveComment(formData: FormData) {
     redirect("/platform/task?error=" + encodeURIComponent(updateError.message));
   }
 
+  await createPlatformNotification(admin ?? supabase, {
+    userEmail: row.assigned_to_email ?? null,
+    type: "actividad_comentario",
+    title: "Nueva retroalimentación del revisor",
+    body: `${row.title ?? "Actividad"} — ${comment.slice(0, 160)}`,
+    assignmentId,
+    href: `/platform/task?status=all&assignment_id=${encodeURIComponent(assignmentId)}`,
+  });
+
   revalidatePath("/platform/task");
+  revalidatePath("/platform/settings/notificaciones");
   redirect("/platform/task?message=" + encodeURIComponent("Comentario enviado."));
 }
 
@@ -661,20 +710,30 @@ async function markCompleted(formData: FormData) {
   const verifyClient = admin ?? supabase;
   const verify = await verifyClient
     .from("asignaciones")
-    .select("id, revisor_id")
+    .select("id, title, revisor_id, assigned_to_email")
     .eq("id", assignmentId)
     .maybeSingle();
 
-  let row = verify.data as { id: string; revisor_id?: string | null } | null;
+  let row = verify.data as {
+    id: string;
+    title?: string | null;
+    revisor_id?: string | null;
+    assigned_to_email?: string | null;
+  } | null;
   let verifyError = verify.error;
 
   if ((!row || verifyError) && admin && verifyClient !== admin) {
     const fallback = await admin
       .from("asignaciones")
-      .select("id, revisor_id")
+      .select("id, title, revisor_id, assigned_to_email")
       .eq("id", assignmentId)
       .maybeSingle();
-    row = fallback.data as { id: string; revisor_id?: string | null } | null;
+    row = fallback.data as {
+      id: string;
+      title?: string | null;
+      revisor_id?: string | null;
+      assigned_to_email?: string | null;
+    } | null;
     verifyError = fallback.error;
   }
 
@@ -716,7 +775,17 @@ async function markCompleted(formData: FormData) {
     redirect("/platform/task?error=" + encodeURIComponent(updateError.message));
   }
 
+  await createPlatformNotification(admin ?? supabase, {
+    userEmail: row.assigned_to_email ?? null,
+    type: "actividad_calificada",
+    title: "Actividad revisada y completada",
+    body: `${row.title ?? "Actividad"} fue marcada como completada por el revisor.`,
+    assignmentId,
+    href: `/platform/task?status=completed&assignment_id=${encodeURIComponent(assignmentId)}`,
+  });
+
   revalidatePath("/platform/task");
+  revalidatePath("/platform/settings/notificaciones");
   redirect("/platform/task?message=" + encodeURIComponent("Tarea marcada como completada."));
 }
 
@@ -1030,7 +1099,7 @@ export default async function TaskPage({
     );
   }
 
-  const assignments = sortByMostRecentMonthFirst((data ?? []).filter((row) => {
+  const filteredAssignments = sortByMostRecentMonthFirst((data ?? []).filter((row) => {
     // =================================================================
     // 1) FILTRO DE STATUS — variantes comunes en español/inglés.
     //    (el CHECK constraint de la DB suele usar: Pendiente / En progreso / Completada,
@@ -1196,6 +1265,19 @@ export default async function TaskPage({
 
     return true;
   }));
+
+  const avatarUrlByEmail = await resolveAvatarUrlByEmail(
+    admin,
+    filteredAssignments.map((row) => row.assigned_to_email ?? "")
+  );
+  const reviewerProfiles = await resolveReviewerProfilesById(
+    admin,
+    filteredAssignments.map((row) => row.revisor_id ?? "")
+  );
+  const assignments = attachReviewersToAssignments(
+    attachAvatarsToAssignments(filteredAssignments, avatarUrlByEmail),
+    reviewerProfiles
+  );
 
   return (
     <TaskPageContent

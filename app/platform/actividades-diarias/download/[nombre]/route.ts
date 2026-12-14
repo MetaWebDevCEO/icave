@@ -5,6 +5,7 @@ import {
 } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveRoleForUser } from "@/lib/platform-roles";
+import { isStoredEvidenceName } from "@/app/platform/actividades-diarias/catalogo-reporte";
 import { ACTIVIDADES_BUCKET } from "@/app/platform/actividades-diarias/tipos";
 
 export const dynamic = "force-dynamic";
@@ -66,9 +67,10 @@ export async function GET(req: NextRequest) {
     (row as { file_bucket?: string | null }).file_bucket === ACTIVIDADES_BUCKET
       ? ACTIVIDADES_BUCKET
       : "asignaciones";
+  const storedName = path.split("/").pop() ?? "";
   const validPath =
     bucket === ACTIVIDADES_BUCKET
-      ? path === `${ownerId}/${activityId}/documento.pdf`
+      ? path === `${ownerId}/${activityId}/${storedName}` && isStoredEvidenceName(storedName)
       : path.startsWith(`actividades/${ownerId}/`) && path.toLowerCase().endsWith(".pdf");
   if (!validPath) {
     return new NextResponse("La ruta del PDF no corresponde a esta actividad.", { status: 404 });

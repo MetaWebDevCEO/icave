@@ -11,59 +11,11 @@ import { attachActividadDiariaPdf } from "@/app/platform/actividades-diarias/sup
 import { ACTIVIDADES_BUCKET } from "@/app/platform/actividades-diarias/tipos";
 import { saveActividadExtraordinaria } from "@/app/platform/actividades-diarias/extraordinarias/actions";
 import { ActivityConfirmation } from "@/app/platform/actividades-diarias/activity-confirmation";
+import { CATEGORIAS_EXTRAORDINARIAS } from "@/app/platform/actividades-diarias/catalogo-reporte";
 
 const MAX_SIZE = maxSubmissionSizeBytes();
 
-/**
- * Categorías de actividades extraordinarias y sus subcategorías.
- * Se omiten las subcategorías que solo repetían el nombre de la categoría,
- * quedando la categoría "sin subcategoría" (campo deshabilitado).
- */
-export const CATEGORIAS_EXTRAORDINARIAS: {
-  nombre: string;
-  subcategorias: string[];
-  actividades?: string[];
-}[] = [
-  {
-    nombre: "Atención a Incidentes",
-    subcategorias: ["INCIDENTE PERSONAL", "INCIDENTE MATERIAL"],
-  },
-  {
-    nombre: "Atención de Emergencias",
-    subcategorias: [
-      "CONATO DE INCENDIO",
-      "ATENCION A DERRAME",
-      "SISMO",
-      "RESCATE ACUATICO",
-      "TRASLADO DE LESIONADO",
-      "TRASLADO POR ENFERMEDAD GENERAL",
-    ],
-  },
-  { nombre: "Actos Inseguros Detectados", subcategorias: [] },
-  { nombre: "Condición Insegura Detectada", subcategorias: [] },
-  { nombre: "Actividades referente al Clima", subcategorias: [] },
-  { nombre: "Reporte de Riesgo", subcategorias: [] },
-  {
-    nombre: "Capacitación",
-    subcategorias: ["CAPACITACION", "CAPACITACION A BRIGADAS", "CAPACITACION EN LINEA"],
-  },
-  { nombre: "Actividades de Mejora", subcategorias: [] },
-  {
-    nombre: "Actividades Varias",
-    subcategorias: [],
-    actividades: [
-      "Surtir dispensadores shampoo/ gel antibacterial",
-      "Checar niveles de los vehículos utilitarios",
-      "Carga de combustible en vehículos del departamento",
-      "Retiro/Recepción de extintores para recarga",
-      "Entrega de Equipo de protección personal para visitas.",
-      "Apoyo de guía a visitas en la TEC",
-      "Colocación / Retiro de barreras para visita.",
-      "Lavado de vehículos del área.",
-      "Trabajador Sindicalizado",
-    ],
-  },
-];
+export { CATEGORIAS_EXTRAORDINARIAS };
 
 type CampoDinamico = {
   nombre: string;

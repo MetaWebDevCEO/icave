@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import {
   Select,
@@ -22,8 +21,6 @@ import {
   X,
   FileText,
   Upload,
-  CalendarDays,
-  Flag,
   Percent,
   ClipboardCheck,
   Trash,
@@ -245,568 +242,486 @@ export function AsignacionForm(props: AsignacionFormProps) {
   const supervisorFinalAvatarUrl: string | null =
     supervisorSeleccionado?.avatarUrl ?? null
 
-  const prioridadVariant =
-    prioridad === "alto"
-      ? "destructive"
-      : prioridad === "medio"
-      ? "warning"
-      : "success"
-
   return (
-    <div className="flex w-full flex-col gap-4">
-      {/* HEADER */}
-      <div className="pt-1">
-        <h1 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-          Asignación de Tareas
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Crea y asigna actividades del plan de trabajo a los supervisores.
+    <div className="-m-4 flex h-dvh flex-col gap-2 overflow-hidden bg-[#f4f5f7] p-3 pl-12 text-[#141414] md:pl-3 lg:p-4 dark:bg-zinc-950 dark:text-zinc-50">
+      <header className="flex shrink-0 items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+            Actividades programadas
+          </p>
+          <h1 className="truncate text-lg font-semibold tracking-[-0.03em]">
+            Asignación de tareas
+          </h1>
+        </div>
+        <p className="hidden shrink-0 text-right text-xs text-[#5f6775] sm:block">
+          Plan de trabajo · supervisores
         </p>
-      </div>
+      </header>
 
-      {/* FORMULARIO - DOS COLUMNAS */}
-      <div className="w-full">
-        <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-5">
-          {/* COLUMNA IZQUIERDA */}
-          <Card className="flex flex-col lg:col-span-3 border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FileText className="h-5 w-5 text-[#023674] dark:text-[#6bb4ff]" />
-                Detalle de la Tarea
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-5">
-              {/* Selector de tareas (actividad) */}
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Actividad (Matriz)
-                </Label>
-                <Select value={actividadId} onValueChange={setActividadId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecciona una actividad de la matriz…">
-                      {actividadSeleccionada?.actividad ? (
-                        <span className="block w-full truncate text-left text-xs font-medium text-zinc-900 dark:text-zinc-100">
-                          {actividadSeleccionada.actividad}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-5">
+        <Card className="flex min-h-0 flex-col overflow-hidden border-zinc-200/60 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.04)] dark:border-zinc-800 dark:bg-zinc-950 lg:col-span-3">
+          <CardHeader className="shrink-0 px-4 py-3">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <FileText className="h-4 w-4 text-[#003373]" />
+              Detalle de la tarea
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-0">
+            <div className="shrink-0">
+              <Label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Actividad (Matriz)
+              </Label>
+              <Select value={actividadId} onValueChange={setActividadId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona una actividad de la matriz…">
+                    {actividadSeleccionada?.actividad ? (
+                      <span className="block w-full truncate text-left text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                        {actividadSeleccionada.actividad}
+                      </span>
+                    ) : undefined}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="max-h-80">
+                  {matrizOptions.length === 0 ? (
+                    <div className="px-2 py-4 text-center text-sm text-zinc-500">
+                      No hay actividades disponibles en la matriz.
+                    </div>
+                  ) : (
+                    matrizOptions.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        <span className="block w-full truncate">
+                          {m.actividad || `Actividad ${m.id}`}
                         </span>
-                      ) : undefined}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80">
-                    {matrizOptions.length === 0 ? (
-                      <div className="px-2 py-4 text-center text-sm text-zinc-500">
-                        No hay actividades disponibles en la matriz.
-                      </div>
-                    ) : (
-                      matrizOptions.map((m) => (
-                        <SelectItem
-                          key={m.id}
-                          value={String(m.id)}
-                        >
-                          <span className="block w-full truncate">
-                            {m.actividad || `Actividad ${m.id}`}
-                          </span>
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
 
-              {/* Descripción */}
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Descripción de la tarea
+            <div className="flex min-h-0 flex-1 flex-col">
+              <Label className="mb-1 shrink-0 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Descripción de la tarea
+              </Label>
+              <Textarea
+                placeholder="Instrucciones, contexto o notas para el supervisor…"
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                className="min-h-[5.5rem] flex-1 resize-none text-sm leading-relaxed lg:min-h-0"
+              />
+            </div>
+
+            <div className="shrink-0">
+              <div className="mb-1 flex items-center justify-between">
+                <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Documentos adjuntos (PDF)
                 </Label>
-                <Textarea
-                  placeholder="Añade instrucciones, contexto, referencias o notas adicionales para el supervisor…"
-                  value={descripcion}
-                  onChange={(e) => setDescripcion(e.target.value)}
-                  className="h-40 resize-none text-sm leading-relaxed"
-                />
+                <span
+                  className={cn(
+                    "text-[11px]",
+                    files.length >= MAX_FILES
+                      ? "text-amber-600 dark:text-amber-500"
+                      : "text-zinc-500 dark:text-zinc-400"
+                  )}
+                >
+                  {files.length}/{MAX_FILES}
+                </span>
               </div>
 
-              {/* Subida de PDFs */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <Label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Documentos adjuntos (PDF)
-                  </Label>
-                  <span
-                    className={cn(
-                      "text-[11px]",
-                      files.length >= MAX_FILES
-                        ? "text-amber-600 dark:text-amber-500"
-                        : "text-zinc-500 dark:text-zinc-400"
-                    )}
-                  >
-                    {files.length}/{MAX_FILES} archivos
+              {files.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full items-center gap-3 rounded-lg border border-dashed border-zinc-300 px-3 py-2.5 text-left transition-colors hover:border-[#003373]/40 hover:bg-[#EAF0FB]/60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#EAF0FB] text-[#003373]">
+                    <Upload className="h-4 w-4" />
                   </span>
-                </div>
-
-                {/* [Visible solo cuando NO hay archivos] */}
-                {files.length === 0 ? (
-                  <div
-                    className="rounded-lg border border-dashed border-zinc-300 px-4 py-5 transition-colors hover:border-[#023674]/40 hover:bg-[#023674]/[0.02] dark:border-zinc-700 dark:hover:bg-zinc-900"
-                  >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-[#003373]">Subir PDF</span>
+                    <span className="block text-[11px] text-zinc-500">
+                      Máx. {MAX_FILES} · ≤ 10 MB
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  <ul className="space-y-1.5">
+                    {files.map((f) => (
+                      <li
+                        key={f.id}
+                        className="flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950"
+                      >
+                        <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#EAF0FB] text-[#003373]">
+                          <FileText className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-medium">{f.name}</div>
+                          <div className="text-[10px] text-zinc-500">
+                            {(f.size / 1024 / 1024).toFixed(2)} MB
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeFile(f.id)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                          aria-label="Eliminar archivo"
+                        >
+                          <Trash className="h-4 w-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {files.length < MAX_FILES ? (
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex w-full flex-col items-center justify-center gap-2 text-center"
+                      className="flex w-full items-center justify-between rounded-md border border-dashed border-zinc-300 px-3 py-1.5 text-xs font-medium text-[#003373] hover:bg-[#EAF0FB]/60"
                     >
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                        <Upload className="h-5 w-5" />
-                      </div>
-                      <div className="text-xs">
-                        <span className="font-medium text-[#023674] dark:text-[#6bb4ff]">
-                          Haz clic para subir
-                        </span>
-                        <span className="text-zinc-500 dark:text-zinc-400">
-                          {" "}
-                          o arrastra los archivos aquí
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        PDF • Máx. {MAX_FILES} archivos • ≤ 10 MB cada uno
-                      </div>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Upload className="h-3.5 w-3.5" />
+                        Añadir otro PDF
+                      </span>
+                      <span className="text-[10px] text-zinc-500">
+                        {files.length}/{MAX_FILES}
+                      </span>
                     </button>
-                  </div>
-                ) : null}
+                  ) : (
+                    <p className="rounded-md border border-amber-200 bg-amber-50/60 px-3 py-1.5 text-[11px] text-amber-700">
+                      Límite de {MAX_FILES} archivos alcanzado.
+                    </p>
+                  )}
+                </div>
+              )}
 
-                {/* Lista de archivos subidos + botón compacto "Añadir otro" */}
-                {files.length > 0 && (
-                  <div className="space-y-2.5">
-                    <ul className="space-y-2">
-                      {files.map((f) => (
-                        <li
-                          key={f.id}
-                          className="flex items-center gap-3 rounded-md border border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950"
-                        >
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#023674]/10 text-[#023674] dark:bg-[#6bb4ff]/10 dark:text-[#6bb4ff]">
-                            <FileText className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                              {f.name}
-                            </div>
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                              {(f.size / 1024 / 1024).toFixed(2)} MB
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeFile(f.id)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:text-zinc-400 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                            aria-label="Eliminar archivo"
-                          >
-                            <Trash className="h-4 w-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf"
+                multiple
+                disabled={files.length >= MAX_FILES}
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+            </div>
+          </CardContent>
+        </Card>
 
-                    {/* Botón compacto añadir (solo si queda espacio) */}
-                    {files.length < MAX_FILES ? (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex w-full items-center justify-between gap-2 rounded-md border border-dashed border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:border-[#023674]/40 hover:bg-[#023674]/[0.02] hover:text-[#023674] dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900 dark:hover:text-[#6bb4ff]"
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Upload className="h-3.5 w-3.5" />
-                          Añadir otro PDF
-                        </span>
-                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                          {files.length}/{MAX_FILES}
-                        </span>
-                      </button>
-                    ) : (
-                      <p className="rounded-md border border-amber-200 bg-amber-50/60 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-                        Límite de {MAX_FILES} archivos alcanzado. Elimina uno para
-                        añadir otro.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Input oculto (siempre presente para poder activarlo desde cualquier botón) */}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  multiple
-                  disabled={files.length >= MAX_FILES}
-                  onChange={handleFileSelect}
-                  className="hidden"
+        <Card className="flex min-h-0 flex-col overflow-hidden border-zinc-200/60 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.04)] dark:border-zinc-800 dark:bg-zinc-950 lg:col-span-2">
+          <CardHeader className="shrink-0 px-4 py-3">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <ClipboardCheck className="h-4 w-4 text-[#003373]" />
+              Asignación y seguimiento
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-0">
+            <div className="shrink-0">
+              <Label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Revisor
+              </Label>
+              <div className="flex h-10 items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <Avatar
+                  src={currentUserAvatarUrl}
+                  alt={currentUserEmail || "Revisor"}
+                  initials={currentUserEmail}
+                  className="h-7 w-7 text-[10px]"
                 />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* COLUMNA DERECHA */}
-          <Card className="flex flex-col lg:col-span-2 border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ClipboardCheck className="h-5 w-5 text-[#023674] dark:text-[#6bb4ff]" />
-                Asignación y Seguimiento
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-5">
-              {/* Revisor (solo lectura) */}
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Revisor
-                </Label>
-                <div className="flex h-11 items-center gap-2.5 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
-                  <Avatar
-                    src={currentUserAvatarUrl}
-                    alt={currentUserEmail || "Revisor"}
-                    initials={currentUserEmail}
-                    className="h-8 w-8 text-[11px]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                      {currentUserEmail || "Usuario actual"}
-                    </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Asignación creada por el revisor en sesión
-                    </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-medium">
+                    {currentUserEmail || "Usuario actual"}
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Supervisor (selector) */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Supervisor asignado
-                  </Label>
-                  {supervisorFinalEmail && !isEditingSupervisor ? (
+            <div className="shrink-0">
+              <div className="mb-1 flex items-center justify-between">
+                <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Supervisor asignado
+                </Label>
+                {supervisorFinalEmail && !isEditingSupervisor ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingSupervisor(true)}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#003373] hover:bg-[#EAF0FB]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Cambiar
+                  </button>
+                ) : null}
+              </div>
+
+              {!supervisorFinalEmail || isEditingSupervisor ? (
+                <div className="space-y-1.5">
+                  <Select
+                    value={supervisorValue}
+                    onValueChange={(v) => {
+                      setSupervisorValue(v)
+                      if (v) setIsEditingSupervisor(false)
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona un supervisor…">
+                        {supervisorSeleccionado ? (
+                          <div className="flex w-full min-w-0 items-center gap-2">
+                            <Avatar
+                              src={supervisorSeleccionado.avatarUrl}
+                              alt={
+                                supervisorSeleccionado.email ||
+                                supervisorSeleccionado.displayName
+                              }
+                              initials={
+                                supervisorSeleccionado.displayName ||
+                                supervisorSeleccionado.email ||
+                                undefined
+                              }
+                              className="h-6 w-6 text-[10px]"
+                            />
+                            <span className="truncate">
+                              {supervisorSeleccionado.email ||
+                                supervisorSeleccionado.displayName}
+                            </span>
+                          </div>
+                        ) : undefined}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {supervisores.length === 0 ? (
+                        <div className="px-2 py-4 text-center text-sm text-zinc-500">
+                          No hay supervisores registrados.
+                        </div>
+                      ) : (
+                        supervisores.map((s) => (
+                          <SelectItem key={s.id} value={supervisorToValue(s)}>
+                            <div className="flex w-full min-w-0 items-center gap-2">
+                              <Avatar
+                                src={s.avatarUrl}
+                                alt={s.email || s.displayName}
+                                initials={s.displayName || s.email || undefined}
+                                className="h-6 w-6 text-[10px]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-xs font-medium">
+                                  {s.email || s.displayName || "Sin correo"}
+                                </div>
+                                {s.displayName && s.email && s.displayName !== s.email ? (
+                                  <div className="truncate text-[11px] text-zinc-500">
+                                    {s.displayName}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  {isEditingSupervisor && supervisorSeleccionado ? (
                     <button
                       type="button"
-                      onClick={() => setIsEditingSupervisor(true)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-[#023674] transition-colors hover:bg-[#023674]/10 dark:text-[#02A9E5] dark:hover:bg-[#02A9E5]/10"
+                      onClick={() => setIsEditingSupervisor(false)}
+                      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Cambiar
+                      <CheckCircle className="h-3.5 w-3.5" />
+                      Mantener seleccionado
                     </button>
                   ) : null}
                 </div>
+              ) : null}
 
-                {!supervisorFinalEmail || isEditingSupervisor ? (
-                  <div className="space-y-2">
-                    <Select
-                      value={supervisorValue}
-                      onValueChange={(v) => {
-                        setSupervisorValue(v)
-                        if (v) setIsEditingSupervisor(false)
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un supervisor…">
-                          {supervisorSeleccionado ? (
-                            <div className="flex w-full min-w-0 items-center gap-2">
-                              <Avatar
-                                src={supervisorSeleccionado.avatarUrl}
-                                alt={
-                                  supervisorSeleccionado.email ||
-                                  supervisorSeleccionado.displayName
-                                }
-                                initials={
-                                  supervisorSeleccionado.displayName ||
-                                  supervisorSeleccionado.email ||
-                                  undefined
-                                }
-                                className="h-6 w-6 text-[10px]"
-                              />
-                              <span className="truncate">
-                                {supervisorSeleccionado.email ||
-                                  supervisorSeleccionado.displayName}
-                              </span>
-                            </div>
-                          ) : undefined}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {supervisores.length === 0 ? (
-                          <div className="px-2 py-4 text-center text-sm text-zinc-500">
-                            No hay supervisores registrados.
-                          </div>
-                        ) : (
-                          supervisores.map((s) => (
-                            <SelectItem
-                              key={s.id}
-                              value={supervisorToValue(s)}
-                            >
-                              <div className="flex w-full min-w-0 items-center gap-2">
-                                <Avatar
-                                  src={s.avatarUrl}
-                                  alt={s.email || s.displayName}
-                                  initials={
-                                    s.displayName || s.email || undefined
-                                  }
-                                  className="h-6 w-6 text-[10px]"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                                    {s.email || s.displayName || "Sin correo"}
-                                  </div>
-                                  {s.displayName &&
-                                  s.email &&
-                                  s.displayName !== s.email ? (
-                                    <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                                      {s.displayName}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                    {isEditingSupervisor && supervisorSeleccionado ? (
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingSupervisor(false)}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/20"
-                      >
-                        <CheckCircle className="h-3.5 w-3.5" />
-                        Mantener seleccionado
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {/* Tarjeta del supervisor (visible cuando hay seleccion y no estamos editando) */}
-                {supervisorFinalEmail && !isEditingSupervisor ? (
-                  <div className="mt-1.5 flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
-                    <Avatar
-                      src={supervisorFinalAvatarUrl}
-                      alt={supervisorFinalEmail}
-                      initials={supervisorFinalName || supervisorFinalEmail}
-                      className="h-9 w-9 text-sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                        {supervisorFinalName || "Supervisor"}
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {supervisorFinalEmail}
-                      </div>
+              {supervisorFinalEmail && !isEditingSupervisor ? (
+                <div className="flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <Avatar
+                    src={supervisorFinalAvatarUrl}
+                    alt={supervisorFinalEmail}
+                    initials={supervisorFinalName || supervisorFinalEmail}
+                    className="h-8 w-8 text-xs"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-semibold">
+                      {supervisorFinalName || "Supervisor"}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSupervisorValue("")
-                        setIsEditingSupervisor(true)
-                      }}
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                      aria-label="Quitar supervisor"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="truncate text-[11px] text-zinc-500">
+                      {supervisorFinalEmail}
+                    </div>
                   </div>
-                ) : null}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupervisorValue("")
+                      setIsEditingSupervisor(true)
+                    }}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-white hover:text-zinc-700"
+                    aria-label="Quitar supervisor"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
 
-              {/* Fechas: Publicación -> Entrega (rango) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Fecha límite
-                  </Label>
-                  <span className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                    Publicación → Entrega
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <DatePicker
-                    value={publicacionDate}
-                    onChange={setPublicacionDate}
-                    placeholder="dd/mm/aaaa"
-                    label="Publicación"
-                    hint="Fecha en que se notifica la tarea"
-                  />
-                  <DatePicker
-                    value={entregaDate}
-                    onChange={setEntregaDate}
-                    placeholder="dd/mm/aaaa"
-                    label="Entrega límite"
-                    hint="Último día para cumplimentar"
-                  />
-                </div>
+            <div className="shrink-0 space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Fecha límite
+                </Label>
                 {publicacionDate && entregaDate ? (
-                  <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-gradient-to-r from-[#023674]/5 via-white to-white px-3 py-2.5 dark:border-zinc-800 dark:from-[#02A9E5]/5 dark:via-zinc-950 dark:to-zinc-950">
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
-                      <CalendarDays className="h-3.5 w-3.5 text-[#023674] dark:text-[#02A9E5]" />
-                      <span>Plazo total de entrega</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-[#023674]/10 px-2 py-0.5 text-[11px] font-semibold text-[#023674] dark:bg-[#02A9E5]/10 dark:text-[#02A9E5]">
-                        {Math.max(
-                          1,
-                          Math.ceil(
-                            (entregaDate.getTime() - publicacionDate.getTime()) /
-                              (1000 * 60 * 60 * 24)
-                          )
-                        )}{" "}
-                        días
-                      </span>
-                    </div>
-                  </div>
+                  <span className="rounded-md bg-[#EAF0FB] px-2 py-0.5 text-[11px] font-semibold text-[#003373]">
+                    {Math.max(
+                      1,
+                      Math.ceil(
+                        (entregaDate.getTime() - publicacionDate.getTime()) /
+                          (1000 * 60 * 60 * 24)
+                      )
+                    )}{" "}
+                    días
+                  </span>
                 ) : (
-                  <div className="flex items-center gap-2 rounded-md border border-dashed border-zinc-200 px-3 py-2 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {publicacionDate
-                        ? "Selecciona una fecha de entrega límite."
-                        : "Selecciona fecha de publicación y de entrega."}
-                    </span>
-                  </div>
+                  <span className="text-[10.5px] text-zinc-500">Publicación → Entrega</span>
                 )}
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <DatePicker
+                  value={publicacionDate}
+                  onChange={setPublicacionDate}
+                  placeholder="dd/mm/aaaa"
+                  label="Publicación"
+                />
+                <DatePicker
+                  value={entregaDate}
+                  onChange={setEntregaDate}
+                  placeholder="dd/mm/aaaa"
+                  label="Entrega límite"
+                />
+              </div>
+            </div>
 
-              {/* Prioridad */}
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Prioridad
+            <div className="shrink-0">
+              <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Prioridad
+              </Label>
+              <div
+                role="radiogroup"
+                aria-label="Prioridad"
+                className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#f4f5f7] p-1 dark:bg-zinc-900"
+              >
+                {(
+                  [
+                    {
+                      value: "alto",
+                      label: "Urgente",
+                      active:
+                        "bg-white text-red-700 shadow-sm ring-1 ring-red-200 dark:bg-zinc-950 dark:text-red-300 dark:ring-red-900",
+                      idle: "text-zinc-500 hover:text-red-600",
+                      dot: "bg-red-500",
+                    },
+                    {
+                      value: "medio",
+                      label: "Medio",
+                      active:
+                        "bg-white text-amber-700 shadow-sm ring-1 ring-amber-200 dark:bg-zinc-950 dark:text-amber-300 dark:ring-amber-900",
+                      idle: "text-zinc-500 hover:text-amber-600",
+                      dot: "bg-amber-500",
+                    },
+                    {
+                      value: "bajo",
+                      label: "No urgente",
+                      active:
+                        "bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-200 dark:bg-zinc-950 dark:text-emerald-300 dark:ring-emerald-900",
+                      idle: "text-zinc-500 hover:text-emerald-600",
+                      dot: "bg-emerald-500",
+                    },
+                  ] as const
+                ).map((option) => {
+                  const selected = prioridad === option.value
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setPrioridad(option.value)}
+                      className={cn(
+                        "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition-all",
+                        selected ? option.active : option.idle
+                      )}
+                    >
+                      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", option.dot)} />
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <Label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Estado
+              </Label>
+              <div className="flex h-9 items-center gap-2 rounded-md border border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-950">
+                <span className="inline-flex h-2 w-2 rounded-full bg-amber-500" />
+                <span className="text-xs font-medium">{estado}</span>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <div className="mb-1 flex items-center justify-between">
+                <Label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Cumplimiento
                 </Label>
-                <Select
-                  value={prioridad}
-                  onValueChange={(v) =>
-                    setPrioridad(v as "alto" | "medio" | "bajo")
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="alto">
-                      <div className="flex items-center gap-2">
-                        <Flag className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
-                        Urgente
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="medio">
-                      <div className="flex items-center gap-2">
-                        <Flag className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                        Medio
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="bajo">
-                      <div className="flex items-center gap-2">
-                        <Flag className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                        No Urgente
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="mt-2">
-                  <Badge
-                    variant={
-                      prioridadVariant as
-                        | "default"
-                        | "secondary"
-                        | "destructive"
-                        | "outline"
-                        | "success"
-                        | "warning"
-                    }
-                    className="uppercase tracking-wide"
-                  >
-                    <Flag className="h-3 w-3 mr-1" />
-                    Prioridad {prioridad}
-                  </Badge>
+                <div className="flex items-center gap-1 text-xs font-semibold">
+                  <Percent className="h-3.5 w-3.5 text-zinc-500" />
+                  {cumplimiento}%
                 </div>
               </div>
+              <Progress value={cumplimiento} className="h-2" />
+            </div>
 
-              {/* Cumplimiento */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <Label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Cumplimiento
-                  </Label>
-                  <div className="flex items-center gap-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    <Percent className="h-3.5 w-3.5 text-zinc-500" />
-                    {cumplimiento}%
-                  </div>
-                </div>
-                <Progress value={cumplimiento} className="h-2" />
-                <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  El cumplimiento inicia en 0% y se actualiza con las entregas del
-                  supervisor.
-                </p>
-              </div>
-
-              {/* Estado */}
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Estado
-                </Label>
-                <div className="flex h-9 items-center gap-2.5 rounded-md border border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-950">
-                  <span className="inline-flex h-2 w-2 rounded-full bg-amber-500 ring-2 ring-amber-500/20" />
-                  <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                    {estado}
-                  </span>
-                  <span className="ml-auto text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Estado inicial al crear la tarea
-                  </span>
-                </div>
-              </div>
-
-              {/* Botones de acción */}
-              <div className="flex flex-col gap-2 pt-2">
-                <Button
-                  onClick={handleCrearAsignacion}
-                  disabled={submitting}
-                  className="w-full gap-1.5 bg-[#023674] hover:bg-[#063f85] disabled:cursor-not-allowed disabled:opacity-60"
-                  size="lg"
-                >
-                  {submitting ? (
-                    <>
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-4 w-4 animate-spin"
-                        fill="none"
-                      >
-                        <circle
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                          className="opacity-25"
-                        />
-                        <path
-                          d="M22 12a10 10 0 0 1-10 10"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      Creando y notificando…
-                    </>
-                  ) : (
-                    <>
-                      <ClipboardCheck className="h-4 w-4" />
-                      Crear Asignación
-                    </>
-                  )}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={clearForm}
-                  disabled={submitting}
-                  className="w-full gap-1.5 disabled:opacity-50"
-                  size="lg"
-                >
-                  <X className="h-4 w-4" />
-                  Limpiar formulario
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            <div className="mt-auto flex shrink-0 gap-2 pt-1">
+              <Button
+                onClick={handleCrearAsignacion}
+                disabled={submitting}
+                className="flex-1 gap-1.5 bg-[#003373] hover:bg-[#0A4A9E] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? (
+                  <>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4 animate-spin" fill="none">
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        className="opacity-25"
+                      />
+                      <path
+                        d="M22 12a10 10 0 0 1-10 10"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    Creando…
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCheck className="h-4 w-4" />
+                    Crear
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={clearForm}
+                disabled={submitting}
+                className="gap-1.5 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+                Limpiar
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

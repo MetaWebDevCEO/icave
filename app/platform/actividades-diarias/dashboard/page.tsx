@@ -9,7 +9,8 @@ import { PlatformShell } from "@/app/platform/platform-shell";
 import { buildActividadesSections } from "../sections";
 import type { ActividadDiariaRow } from "@/app/platform/actividades-diarias/tipos";
 import { tipoLabel } from "@/app/platform/actividades-diarias/tipos";
-import { formatCalendarDateShort } from "@/lib/calendar-date";
+import { formatCalendarDateLong } from "@/lib/calendar-date";
+import { DashboardBoard, type BoardItem } from "@/app/platform/actividades-diarias/dashboard/dashboard-board";
 
 export const dynamic = "force-dynamic";
 
@@ -43,14 +44,49 @@ async function fetchActividades(
   return (res.data ?? []) as unknown as ActividadDiariaRow[];
 }
 
-function currentMonthKey(d: Date) {
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+function dayKey(fecha: string | null) {
+  return /^(\d{4}-\d{2}-\d{2})/.exec((fecha ?? "").trim())?.[1] ?? "";
 }
 
-function parseFecha(v: string | null): Date | null {
-  if (!v) return null;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d;
+function mexicoTodayKey() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function addDays(key: string, delta: number) {
+  const [y, m, d] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+function personaName(email: string | null) {
+  const words = (email ?? "").split("@")[0]?.split(/[._-]+/).filter(Boolean) ?? [];
+  if (words.length === 0) return "Equipo";
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+function toBoardItem(row: ActividadDiariaRow): BoardItem | null {
+  const fecha = dayKey(row.fecha);
+  if (!fecha) return null;
+  return {
+    id: row.id,
+    title:
+      row.nombre_actividad?.trim() ||
+      row.actividad?.nombre?.trim() ||
+      row.categoria_actividad?.trim() ||
+      "Actividad",
+    area: row.area?.nombre?.trim() || "Sin área",
+    turno: row.turno?.nombre?.trim() || "Sin turno",
+    tipo: tipoLabel(row.tipo) || "Sin tipo",
+    persona: personaName(row.user_email),
+    evidencia: Boolean(row.file_path),
+    fecha,
+  };
 }
 
 export default async function ActividadesDiariasDashboardPage() {
@@ -82,34 +118,15 @@ export default async function ActividadesDiariasDashboardPage() {
       : null;
 
   const rows = await fetchActividades(supabase, admin, role, user.id);
-
-  // Filtrar al mes actual
-  const now = new Date();
-  const mesActual = currentMonthKey(now);
-  const rowsMes = rows.filter((r) => {
-    const f = parseFecha(r.fecha);
-    return f && currentMonthKey(f) === mesActual;
-  });
-
-  const totalMes = rowsMes.length;
-  const ordinarias = rowsMes.filter((r) => !/extraordinaria/i.test(r.tipo_actividad?.nombre ?? "")).length;
-  const extraordinarias = totalMes - ordinarias;
-  const conPdf = rowsMes.filter((r) => !!r.file_path).length;
-
-  // Conteo por tipo de actividad
-  const porTipo = new Map<string, number>();
-  for (const r of rowsMes) {
-    const nombre = r.tipo_actividad?.nombre?.trim() || "Sin tipo";
-    porTipo.set(nombre, (porTipo.get(nombre) ?? 0) + 1);
-  }
-  const porTipoArr = Array.from(porTipo.entries())
-    .map(([nombre, count]) => ({ nombre, count }))
-    .sort((a, b) => b.count - a.count);
-
-  // Actividades recientes (últimas 8 del mes actual)
-  const recientes = rowsMes.slice(0, 8);
-
-  const nombreMes = now.toLocaleDateString("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
+  const todayKey = mexicoTodayKey();
+  const keys = Array.from(new Set(rows.map((row) => dayKey(row.fecha)).filter(Boolean))).sort((a, b) =>
+    b.localeCompare(a)
+  );
+  const selectedKey = keys.includes(todayKey) ? todayKey : (keys[0] ?? todayKey);
+  const windowStart = addDays(selectedKey, -96);
+  const items = rows
+    .map(toBoardItem)
+    .filter((item): item is BoardItem => item !== null && item.fecha >= windowStart && item.fecha <= selectedKey);
 
   return (
     <PlatformShell
@@ -117,123 +134,14 @@ export default async function ActividadesDiariasDashboardPage() {
       currentUserId={user.id}
       currentUserEmail={user.email ?? undefined}
     >
-      <div className="mx-auto w-full max-w-6xl px-2 py-4 md:px-6 md:py-6">
-        <div className="mb-6">
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-[#141414]">
-            Dashboard de Actividades
-          </h1>
-          <p className="mt-1 text-[15px] text-[#5f6775]">
-            {role === "revisor"
-              ? "Resumen de las actividades de todos los supervisores"
-              : "Resumen de tus actividades"}{" "}
-            · {nombreMes}
-          </p>
-        </div>
-
-        {/* KPI cards */}
-        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <KpiCard label="Total del mes" value={totalMes} color="#003373" />
-          <KpiCard label="Ordinarias" value={ordinarias} color="#003373" />
-          <KpiCard label="Extraordinarias" value={extraordinarias} color="#d97706" />
-          <KpiCard label="Con PDF adjunto" value={conPdf} color="#7c3aed" />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {/* Distribución por tipo */}
-          <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-800">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-              Por tipo de actividad
-            </h2>
-            {porTipoArr.length === 0 ? (
-              <p className="text-sm text-zinc-500">Sin actividades registradas este mes.</p>
-            ) : (
-              <div className="space-y-2">
-                {porTipoArr.map(({ nombre, count }) => {
-                  const pct = totalMes > 0 ? Math.round((count / totalMes) * 100) : 0;
-                  return (
-                    <div key={nombre}>
-                      <div className="mb-1 flex items-center justify-between text-xs">
-                        <span className="text-zinc-600 dark:text-zinc-300">{nombre}</span>
-                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{count}</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${pct}%`, backgroundColor: "#009ADD" }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Actividades recientes */}
-          <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-800 lg:col-span-2">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-              Actividades recientes
-            </h2>
-            {recientes.length === 0 ? (
-              <p className="text-sm text-zinc-500">Aún no hay actividades registradas este mes.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800">
-                      <th className="py-2 pr-3 font-medium">Fecha</th>
-                      <th className="py-2 pr-3 font-medium">Tipo</th>
-                      <th className="py-2 pr-3 font-medium">Actividad</th>
-                      <th className="py-2 font-medium">PDF</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recientes.map((r) => (
-                      <tr
-                        key={r.id}
-                        className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/50"
-                      >
-                        <td className="py-2 pr-3 text-zinc-700 dark:text-zinc-300">
-                          {r.fecha ? formatCalendarDateShort(r.fecha) : "—"}
-                        </td>
-                        <td className="py-2 pr-3 text-zinc-700 dark:text-zinc-300">
-                          {tipoLabel(r.tipo) ?? "—"}
-                        </td>
-                        <td className="py-2 pr-3 text-zinc-700 dark:text-zinc-300">
-                          {r.actividad?.nombre ?? r.nombre_actividad ?? "—"}
-                        </td>
-                        <td className="py-2">
-                          {r.file_path ? (
-                            <span className="inline-flex items-center rounded-full bg-[#7c3aed]/10 px-2 py-0.5 text-[11px] font-medium text-[#7c3aed]">
-                              Sí
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-zinc-400">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <DashboardBoard
+        esRevisor={role === "revisor"}
+        fechaLabel={formatCalendarDateLong(selectedKey)}
+        selectedKey={selectedKey}
+        isToday={selectedKey === todayKey}
+        userLabel={user.email ?? "Usuario"}
+        items={items}
+      />
     </PlatformShell>
-  );
-}
-
-function KpiCard({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-zinc-800">
-      <div className="flex items-center gap-2">
-        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-        <span className="text-[11px] uppercase tracking-wider text-zinc-500">{label}</span>
-      </div>
-      <div className="mt-2 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-        {value}
-      </div>
-    </div>
   );
 }

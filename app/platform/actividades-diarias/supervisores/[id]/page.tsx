@@ -270,7 +270,7 @@ export default async function SupervisorDetailPage({
 
         {/* Estadísticas */}
         <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Actividades diarias" value={diarias} sub="Ordinarias" tone="navy" />
+          <StatCard label="Reportes diarios" value={diarias} sub="Actividades del reporte" tone="navy" />
           <StatCard label="Extraordinarias" value={extraordinarias} sub="Fuera de lo habitual" tone="blue" />
           <StatCard label="Este mes" value={esteMes} sub="Registradas en el mes" tone="steel" />
           <StatCard

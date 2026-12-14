@@ -55,7 +55,17 @@ const getPriorityBucket = (p: string | null) => {
   return "medio" as const;
 };
 
-export default async function RevisorDashboardPage() {
+function resolveMonth(raw: string | string[] | undefined, currentYm: string) {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return currentYm;
+  return value > currentYm ? currentYm : value;
+}
+
+export default async function RevisorDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -85,13 +95,12 @@ export default async function RevisorDashboardPage() {
   }
 
   const sections = buildSections(role);
+  const sp = await searchParams;
 
-  // -------------------------------------------------------------------
-  // Siempre mostramos el MES ACTUAL (no hay selector de mes)
-  // -------------------------------------------------------------------
   const today = new Date();
   const currentYm = ymKey(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)));
-  const selectedYm = currentYm;
+  const selectedYm = resolveMonth(sp.month, currentYm);
+  const isCurrentMonth = selectedYm === currentYm;
   const [selYear, selMonth] = selectedYm.split("-").map(Number);
 
   // -------------------------------------------------------------------
@@ -195,14 +204,92 @@ export default async function RevisorDashboardPage() {
     supervisorCounts.set(email, existing);
   });
 
+  type SupervisorAvatarMeta = {
+    email: string;
+    displayName: string;
+    avatarBucket: string;
+    avatarPath: string;
+    fallbackAvatar: string | null;
+  };
+
+  const avatarByEmail = new Map<string, SupervisorAvatarMeta>();
+  try {
+    const listed = await (serviceSupabase.auth as unknown as {
+      admin: {
+        listUsers?: (args: {
+          page: number;
+          perPage: number;
+        }) => Promise<{ data?: { users?: Array<{
+          email?: string | null;
+          user_metadata?: Record<string, unknown> | null;
+        }> } | null }>;
+      };
+    }).admin.listUsers?.({ page: 1, perPage: 1000 });
+
+    for (const authUser of listed?.data?.users ?? []) {
+      const email = (authUser.email ?? "").trim().toLowerCase();
+      if (!email || !supervisorCounts.has(email)) continue;
+      const meta =
+        authUser.user_metadata && typeof authUser.user_metadata === "object"
+          ? authUser.user_metadata
+          : {};
+      const displayName =
+        (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+        (typeof meta.display_name === "string" && meta.display_name.trim()) ||
+        (typeof meta.name === "string" && meta.name.trim()) ||
+        email.split("@")[0] ||
+        email;
+      const avatarBucket =
+        typeof meta.avatar_bucket === "string" && meta.avatar_bucket.trim()
+          ? meta.avatar_bucket.trim()
+          : "avatars";
+      const avatarPath =
+        typeof meta.avatar_path === "string" ? meta.avatar_path.trim() : "";
+      const fallbackAvatar =
+        (typeof meta.avatar_url === "string" && meta.avatar_url.trim()) ||
+        (typeof meta.picture === "string" && meta.picture.trim()) ||
+        null;
+      avatarByEmail.set(email, {
+        email,
+        displayName,
+        avatarBucket,
+        avatarPath,
+        fallbackAvatar,
+      });
+    }
+  } catch {
+    /* sin avatares si auth admin falla */
+  }
+
+  const signedAvatarEntries = await Promise.all(
+    Array.from(avatarByEmail.values()).map(async (entry) => {
+      if (!entry.avatarPath) {
+        return [entry.email, entry.fallbackAvatar] as const;
+      }
+      try {
+        const signed = await serviceSupabase.storage
+          .from(entry.avatarBucket)
+          .createSignedUrl(entry.avatarPath, 60 * 30);
+        return [entry.email, signed.data?.signedUrl ?? entry.fallbackAvatar] as const;
+      } catch {
+        return [entry.email, entry.fallbackAvatar] as const;
+      }
+    })
+  );
+  const avatarUrlByEmail = new Map(signedAvatarEntries);
+
   const cumplimientoSupervisores = Array.from(supervisorCounts.entries())
-    .map(([email, c]) => ({
-      email,
-      total: c.total,
-      completadas: c.completadas,
-      avance: c.total > 0 ? Math.round((c.completadas / c.total) * 100) : 0,
-      label: email.split("@")[0].slice(0, 22),
-    }))
+    .map(([email, c]) => {
+      const profile = avatarByEmail.get(email);
+      return {
+        email,
+        total: c.total,
+        completadas: c.completadas,
+        avance: c.total > 0 ? Math.round((c.completadas / c.total) * 100) : 0,
+        label: (profile?.displayName ?? email.split("@")[0] ?? email).slice(0, 22),
+        avatarUrl: avatarUrlByEmail.get(email) ?? null,
+      };
+    })
     .sort((a, b) => b.avance - a.avance || b.total - a.total);
 
   // -------------------------------------------------------------------
@@ -265,6 +352,7 @@ export default async function RevisorDashboardPage() {
           noUrgente: impactoNoUrgente,
         }}
         selectedMonth={selectedYm}
+        isCurrentMonth={isCurrentMonth}
       />
     </PlatformShell>
   );

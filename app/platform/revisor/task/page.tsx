@@ -23,6 +23,13 @@ import {
   sortByMostRecentMonthFirst,
   type SubmissionFile,
 } from "@/lib/submission-files";
+import {
+  attachAvatarsToAssignments,
+  attachReviewersToAssignments,
+  resolveAvatarUrlByEmail,
+  resolveReviewerProfilesById,
+} from "@/app/platform/task/resolve-avatars";
+import { createPlatformNotification } from "@/lib/notificaciones";
 
 export const revalidate = 60;
 
@@ -425,6 +432,21 @@ export default async function RevisorTaskPage({
     }
   }
 
+  {
+    const avatarUrlByEmail = await resolveAvatarUrlByEmail(
+      admin,
+      assignments.map((row) => row.assigned_to_email ?? "")
+    );
+    const reviewerProfiles = await resolveReviewerProfilesById(
+      admin,
+      assignments.map((row) => row.revisor_id ?? "")
+    );
+    assignments = attachReviewersToAssignments(
+      attachAvatarsToAssignments(assignments, avatarUrlByEmail),
+      reviewerProfiles
+    );
+  }
+
   async function deleteAssignment(formData: FormData) {
     "use server";
 
@@ -578,20 +600,28 @@ export default async function RevisorTaskPage({
 
     const verifyA = await supabase
       .from("asignaciones")
-      .select("id")
+      .select("id, title, assigned_to_email")
       .eq("id", assignmentId)
       .maybeSingle();
 
-    let row = verifyA.data as { id?: string | null } | null;
+    let row = verifyA.data as {
+      id?: string | null;
+      title?: string | null;
+      assigned_to_email?: string | null;
+    } | null;
     let rowError = verifyA.error;
 
     if ((!row || rowError) && admin) {
       const verifyB = await admin
         .from("asignaciones")
-        .select("id")
+        .select("id, title, assigned_to_email")
         .eq("id", assignmentId)
         .maybeSingle();
-      row = verifyB.data as { id?: string | null } | null;
+      row = verifyB.data as {
+        id?: string | null;
+        title?: string | null;
+        assigned_to_email?: string | null;
+      } | null;
       rowError = verifyB.error;
     }
 
@@ -636,6 +666,16 @@ export default async function RevisorTaskPage({
       redirect(`${BASE_PATH}?error=` + encodeURIComponent(updateError.message));
     }
 
+    await createPlatformNotification(admin ?? supabase, {
+      userEmail: row.assigned_to_email ?? null,
+      type: "actividad_comentario",
+      title: "Nueva retroalimentación del revisor",
+      body: `${row.title ?? "Actividad"} — ${comment.slice(0, 160)}`,
+      assignmentId,
+      href: `/platform/task?status=all&assignment_id=${encodeURIComponent(assignmentId)}`,
+    });
+
+    revalidatePath("/platform/settings/notificaciones");
     redirect(`${BASE_PATH}?message=` + encodeURIComponent("Comentario enviado."));
   }
 
@@ -682,20 +722,28 @@ export default async function RevisorTaskPage({
 
     const verifyA = await supabase
       .from("asignaciones")
-      .select("id, revisor_id")
+      .select("id, title, revisor_id, assigned_to_email")
       .eq("id", assignmentId)
       .maybeSingle();
 
-    let row = verifyA.data as { revisor_id?: string | null } | null;
+    let row = verifyA.data as {
+      title?: string | null;
+      revisor_id?: string | null;
+      assigned_to_email?: string | null;
+    } | null;
     let rowError = verifyA.error;
 
     if ((!row || rowError) && admin) {
       const verifyB = await admin
         .from("asignaciones")
-        .select("id, revisor_id")
+        .select("id, title, revisor_id, assigned_to_email")
         .eq("id", assignmentId)
         .maybeSingle();
-      row = verifyB.data as { revisor_id?: string | null } | null;
+      row = verifyB.data as {
+        title?: string | null;
+        revisor_id?: string | null;
+        assigned_to_email?: string | null;
+      } | null;
       rowError = verifyB.error;
     }
 
@@ -731,7 +779,17 @@ export default async function RevisorTaskPage({
       redirect(`${BASE_PATH}?error=` + encodeURIComponent(updateError.message));
     }
 
+    await createPlatformNotification(admin ?? supabase, {
+      userEmail: row.assigned_to_email ?? null,
+      type: "actividad_calificada",
+      title: "Actividad revisada y completada",
+      body: `${row.title ?? "Actividad"} fue marcada como completada por el revisor.`,
+      assignmentId,
+      href: `/platform/task?status=completed&assignment_id=${encodeURIComponent(assignmentId)}`,
+    });
+
     revalidatePath(BASE_PATH);
+    revalidatePath("/platform/settings/notificaciones");
     redirect(`${BASE_PATH}?message=` + encodeURIComponent("Tarea marcada como completada."));
   }
 
