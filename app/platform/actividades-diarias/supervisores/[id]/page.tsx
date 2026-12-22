@@ -9,7 +9,8 @@ import { resolveRoleForUser } from "@/lib/platform-roles";
 import { PlatformShell } from "@/app/platform/platform-shell";
 import { buildActividadesSections } from "../../sections";
 import { fetchAllActivityRecords } from "../../activity-records";
-import { ActivityRecordsList } from "../../activity-records-list";
+import { groupReportes } from "../../catalogo-reporte";
+import { SupervisorTurnoCalendar } from "./turno-calendar";
 import { Avatar } from "@/components/ui/avatar";
 import { ChevronLeft } from "@/components/ui/icons";
 
@@ -204,14 +205,26 @@ export default async function SupervisorDetailPage({
   const extraordinarias = actividades.filter(
     (a) => a.id_tipo_actividad === EXTRAORDINARIA_ID,
   ).length;
-  const diarias = total - extraordinarias;
 
-  const now = new Date();
-  const mesActual = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const todayKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const [yearStr, monthStr] = todayKey.split("-");
+  const initialYear = Number(yearStr);
+  const initialMonth = Number(monthStr) - 1;
+  const mesActual = `${yearStr}-${monthStr}`;
+
   const esteMes = actividades.filter((a) => {
     const f = a.fecha;
     return typeof f === "string" && f.startsWith(mesActual);
   }).length;
+
+  const reportesMes = groupReportes(
+    actividades.filter((a) => typeof a.fecha === "string" && a.fecha.startsWith(mesActual)),
+  ).length;
 
   const pctExtraordinarias = total > 0 ? Math.round((extraordinarias / total) * 100) : 0;
 
@@ -270,9 +283,14 @@ export default async function SupervisorDetailPage({
 
         {/* Estadísticas */}
         <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Reportes diarios" value={diarias} sub="Actividades del reporte" tone="navy" />
+          <StatCard
+            label="Reportes del mes"
+            value={reportesMes}
+            sub="Turnos reportados en el mes"
+            tone="navy"
+          />
           <StatCard label="Extraordinarias" value={extraordinarias} sub="Fuera de lo habitual" tone="blue" />
-          <StatCard label="Este mes" value={esteMes} sub="Registradas en el mes" tone="steel" />
+          <StatCard label="Actividades del mes" value={esteMes} sub="Registradas en el mes" tone="steel" />
           <StatCard
             label="% Extraordinarias"
             value={`${pctExtraordinarias}%`}
@@ -281,13 +299,15 @@ export default async function SupervisorDetailPage({
           />
         </section>
 
+        {/* Calendario mensual por turnos */}
         <div className="mt-6">
-          <ActivityRecordsList
+          <SupervisorTurnoCalendar
             rows={actividades}
-            emptyDescription="Este supervisor aún no ha registrado actividades. Cuando suba actividades, aparecerán aquí con su detalle y PDF."
+            initialYear={initialYear}
+            initialMonth={initialMonth}
+            todayKey={todayKey}
           />
-        </div>
-      </div>
+        </div>      </div>
     </PlatformShell>
   );
 }

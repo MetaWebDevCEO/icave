@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sileo } from "sileo";
 import { createClient } from "@/utils/supabase/client";
@@ -21,10 +21,13 @@ import {
   evidenceMime,
   evidenceObjectName,
   normalizarNombre,
-  CATEGORIAS_EXTRAORDINARIAS,
   ordenTipo,
 } from "@/app/platform/actividades-diarias/catalogo-reporte";
 import { Upload } from "@/components/ui/icons";
+import {
+  loadTurnoContext,
+  saveTurnoContext,
+} from "@/app/platform/actividades-diarias/turno-context";
 
 const MAX_SIZE = maxSubmissionSizeBytes();
 const inputClass =
@@ -40,16 +43,6 @@ function todayYmd() {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
-
-const OTRAS = CATEGORIAS_EXTRAORDINARIAS.map((categoria) => {
-  const items =
-    categoria.actividades && categoria.actividades.length > 0
-      ? categoria.actividades
-      : categoria.subcategorias.length > 0
-        ? categoria.subcategorias
-        : [categoria.nombre];
-  return { categoria: categoria.nombre, items };
-});
 
 export function SupervisorView({
   userId,
@@ -67,10 +60,24 @@ export function SupervisorView({
   const [idTipo, setIdTipo] = useState("");
   const [idArea, setIdArea] = useState("");
   const [actividad, setActividad] = useState("");
-  const [otra, setOtra] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [registradas, setRegistradas] = useState<Registrada[]>([]);
+
+  useEffect(() => {
+    const saved = loadTurnoContext(userId);
+    if (!saved) return;
+    if (saved.fecha) setFecha(saved.fecha);
+    if (saved.idPuesto) setIdPuesto(saved.idPuesto);
+    if (saved.idTurno) setIdTurno(saved.idTurno);
+    if (saved.idTipo) setIdTipo(saved.idTipo);
+    if (saved.idArea) setIdArea(saved.idArea);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!idPuesto && !idTurno && !idTipo && !idArea) return;
+    saveTurnoContext(userId, { fecha, idPuesto, idTurno, idTipo, idArea });
+  }, [userId, fecha, idPuesto, idTurno, idTipo, idArea]);
 
   const tipos = useMemo(
     () =>
@@ -138,23 +145,20 @@ export function SupervisorView({
       });
       return;
     }
-    if (usaArea && !idArea && !otra) {
+    if (usaArea && !idArea) {
       sileo.error({ title: "Falta el área", description: "Selecciona un área." });
       return;
     }
-    if (!actividad && !otra) {
+    if (!actividad) {
       sileo.error({
         title: "Falta la actividad",
-        description: "Selecciona una actividad o una de otras actividades.",
+        description: "Selecciona una actividad.",
       });
       return;
     }
 
-    const otraParts = otra.split("||");
-    const otraCategoria = otraParts[0] ?? "";
-    const otraNombre = otraParts.slice(1).join("||");
-    const origen = otra ? "otra" : usaArea ? "area" : "tipo";
-    const nombre = otra ? otraNombre : actividad;
+    const origen = usaArea ? "area" : "tipo";
+    const nombre = actividad;
 
     setSubmitting(true);
     let toastId: string | null = null;
@@ -171,16 +175,13 @@ export function SupervisorView({
       fd.set("id_puesto", idPuesto);
       fd.set("id_turno", idTurno);
       fd.set("id_tipo", idTipo);
-      fd.set("id_area", otra ? "" : idArea);
+      fd.set("id_area", usaArea ? idArea : "");
       fd.set("origen", origen);
       fd.set("nombre_actividad", nombre);
-      fd.set(
-        "categoria_actividad",
-        origen === "otra" ? "Otras actividades" : origen === "area" ? "Área" : "Tipo",
-      );
+      fd.set("categoria_actividad", origen === "area" ? "Área" : "Tipo");
       fd.set(
         "subcategoria_actividad",
-        origen === "otra" ? otraCategoria : origen === "area" ? areaSeleccionada?.nombre ?? "" : tipoLabel,
+        origen === "area" ? areaSeleccionada?.nombre ?? "" : tipoLabel,
       );
 
       const res = await saveActividadDiaria(fd);
@@ -233,12 +234,11 @@ export function SupervisorView({
       setRegistradas((items) => [
         {
           nombre,
-          detalle: origen === "otra" ? otraCategoria : areaSeleccionada?.nombre || tipoLabel,
+          detalle: areaSeleccionada?.nombre || tipoLabel,
         },
         ...items,
       ]);
       setActividad("");
-      setOtra("");
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
       sileo.success({
@@ -349,13 +349,12 @@ export function SupervisorView({
             </label>
             <select
               id="area"
-              required={usaArea && !otra}
+              required={usaArea}
               disabled={!usaArea}
               value={usaArea ? idArea : ""}
               onChange={(e) => {
                 setIdArea(e.target.value);
                 setActividad("");
-                setOtra("");
               }}
               className={`${inputClass} disabled:cursor-not-allowed disabled:bg-[#f4f5f7] disabled:text-[#9aa1ad]`}
             >
@@ -372,16 +371,15 @@ export function SupervisorView({
           </div>
           <div className="grid gap-2">
             <label className={labelClass} htmlFor="actividad">
-              Actividad{!otra && <span className="text-[#d64545]"> *</span>}
+              Actividad<span className="text-[#d64545]"> *</span>
             </label>
             <select
               id="actividad"
-              required={!otra}
+              required
               disabled={usaArea ? !idArea : !idTipo}
               value={actividad}
               onChange={(e) => {
                 setActividad(e.target.value);
-                setOtra("");
               }}
               className={`${inputClass} disabled:cursor-not-allowed disabled:bg-[#f4f5f7] disabled:text-[#9aa1ad]`}
             >
@@ -396,31 +394,6 @@ export function SupervisorView({
                 <option key={nombre} value={nombre}>
                   {nombre}
                 </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid gap-2 sm:col-span-2">
-            <label className={labelClass} htmlFor="otras">
-              Otras actividades
-            </label>
-            <select
-              id="otras"
-              value={otra}
-              onChange={(e) => {
-                setOtra(e.target.value);
-                setActividad("");
-              }}
-              className={inputClass}
-            >
-              <option value="">Selecciona una actividad de este mismo turno…</option>
-              {OTRAS.map((grupo) => (
-                <optgroup key={grupo.categoria} label={grupo.categoria}>
-                  {grupo.items.map((item) => (
-                    <option key={`${grupo.categoria}-${item}`} value={`${grupo.categoria}||${item}`}>
-                      {item}
-                    </option>
-                  ))}
-                </optgroup>
               ))}
             </select>
           </div>

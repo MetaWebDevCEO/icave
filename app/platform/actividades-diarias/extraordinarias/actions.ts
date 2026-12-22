@@ -41,7 +41,6 @@ const ACTIVIDADES_POR_CATEGORIA: Record<string, string[]> = {
     "Apoyo de guía a visitas en la TEC",
     "Colocación / Retiro de barreras para visita.",
     "Lavado de vehículos del área.",
-    "Trabajador Sindicalizado",
   ],
 };
 

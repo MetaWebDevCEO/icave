@@ -148,6 +148,18 @@ export const ACTIVIDADES_POR_TIPO: { clave: string; actividades: string[] }[] = 
       "Monitoreo del condiciones del viento.",
     ],
   },
+  {
+    clave: "Encargado de brigada de emergencia",
+    actividades: [
+      "Revisión de unidades",
+      "Revisión de Sistema Contraincendios en áreas de Riesgo",
+      "Estatus de los Sistemas Contraincendios",
+      "Revisión de equipo Critico (ERA, Trajes de Bombero, etc).",
+      "Pruebas al Sistema de detección de incendios.",
+      "Pruebas al Sistema Fijo Contraincendios.",
+      "Condiciones inseguras detectadas.",
+    ],
+  },
 ];
 
 export const TIPOS_NUEVOS = ["Central", "Encargado de brigada de emergencia"];
@@ -197,7 +209,6 @@ export const CATEGORIAS_EXTRAORDINARIAS: {
       "Apoyo de guía a visitas en la TEC",
       "Colocación / Retiro de barreras para visita.",
       "Lavado de vehículos del área.",
-      "Trabajador Sindicalizado",
     ],
   },
 ];

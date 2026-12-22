@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sileo } from "sileo";
 import { createClient } from "@/utils/supabase/client";
@@ -12,6 +12,10 @@ import { ACTIVIDADES_BUCKET } from "@/app/platform/actividades-diarias/tipos";
 import { saveActividadExtraordinaria } from "@/app/platform/actividades-diarias/extraordinarias/actions";
 import { ActivityConfirmation } from "@/app/platform/actividades-diarias/activity-confirmation";
 import { CATEGORIAS_EXTRAORDINARIAS } from "@/app/platform/actividades-diarias/catalogo-reporte";
+import {
+  loadTurnoContext,
+  saveTurnoContext,
+} from "@/app/platform/actividades-diarias/turno-context";
 
 const MAX_SIZE = maxSubmissionSizeBytes();
 
@@ -290,6 +294,40 @@ export function ExtraordinariasForm({
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<"form" | "confirm">("form");
+  const [editingTurno, setEditingTurno] = useState(false);
+
+  useEffect(() => {
+    const saved = loadTurnoContext(userId);
+    if (!saved) return;
+    if (saved.fecha) setFecha(saved.fecha);
+    if (saved.idPuesto && catalogos.puestos.some((p) => String(p.id_puesto) === saved.idPuesto)) {
+      setIdPuesto(saved.idPuesto);
+    }
+    if (saved.idTurno && catalogos.turnos.some((t) => String(t.id_turno) === saved.idTurno)) {
+      setIdTurno(saved.idTurno);
+    }
+    if (saved.idTipo && catalogos.tipos.some((t) => String(t.id_tipo) === saved.idTipo)) {
+      setIdTipo(saved.idTipo);
+    }
+    if (saved.idArea && catalogos.areas.some((a) => String(a.id_area) === saved.idArea)) {
+      setIdArea(saved.idArea);
+    }
+  }, [userId, catalogos]);
+
+  useEffect(() => {
+    if (!idPuesto && !idTurno && !idTipo && !idArea) return;
+    saveTurnoContext(userId, { fecha, idPuesto, idTurno, idTipo, idArea });
+  }, [userId, fecha, idPuesto, idTurno, idTipo, idArea]);
+
+  const turnoCompleto = Boolean(idPuesto && idTurno && idTipo);
+  const puestoNombre =
+    catalogos.puestos.find((p) => String(p.id_puesto) === idPuesto)?.nombre ?? "";
+  const turnoNombre =
+    catalogos.turnos.find((t) => String(t.id_turno) === idTurno)?.nombre ?? "";
+  const tipoObj = catalogos.tipos.find((t) => String(t.id_tipo) === idTipo);
+  const tipoNombre = tipoObj?.descripcion?.trim() || tipoObj?.clave || "";
+  const areaNombre =
+    catalogos.areas.find((a) => String(a.id_area) === idArea)?.nombre ?? "";
 
   // Subcategorías disponibles según la categoría elegida.
   const subcategorias =
@@ -523,7 +561,30 @@ export function ExtraordinariasForm({
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit}>
-        <div className="grid gap-5 sm:grid-cols-2">
+      {turnoCompleto && !editingTurno ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f3] bg-[#f7f9fd] px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#003373]">
+              Datos del turno (tomados de tu reporte diario)
+            </p>
+            <p className="mt-1 text-sm font-medium text-[#172033]">
+              {puestoNombre} · {turnoNombre} · {tipoNombre}
+              {areaNombre ? ` · ${areaNombre}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditingTurno(true)}
+            className="shrink-0 rounded-lg border border-[#cfd9ea] bg-white px-3 py-1.5 text-xs font-semibold text-[#003373] transition hover:bg-[#EAF0FB]"
+          >
+            Cambiar
+          </button>
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        {!turnoCompleto || editingTurno ? (
+          <>
           <div className="grid gap-2">
             <label className={labelClass} htmlFor="puesto">
               Puesto <span className="text-[#d64545]">*</span>
@@ -599,6 +660,19 @@ export function ExtraordinariasForm({
               ))}
             </select>
           </div>
+          {editingTurno && turnoCompleto ? (
+            <div className="sm:col-span-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setEditingTurno(false)}
+                className="rounded-lg bg-[#EAF0FB] px-3 py-1.5 text-xs font-semibold text-[#003373] transition hover:bg-[#dce8fa]"
+              >
+                Ocultar datos del turno
+              </button>
+            </div>
+          ) : null}
+          </>
+        ) : null}
           <div className="grid gap-2">
             <label className={labelClass} htmlFor="categoria">
               Categoría <span className="text-[#d64545]">*</span>

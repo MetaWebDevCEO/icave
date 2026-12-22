@@ -17,6 +17,7 @@ type AssignmentRow = {
 type MuroStats = {
   // Supervisores
   asignadas: number;
+  pendientes: number;
   entregadasHoy: number;
   // Revisores
   entregadasTotal: number;
@@ -50,6 +51,7 @@ async function fetchMuroStats(
 ): Promise<MuroStats> {
   const stats: MuroStats = {
     asignadas: 0,
+    pendientes: 0,
     entregadasHoy: 0,
     entregadasTotal: 0,
     actividadesDiarias: 0,
@@ -87,6 +89,7 @@ async function fetchMuroStats(
           const s = (r.status ?? "").toLowerCase();
           return isDeliveredStatus(s) || isCompletedStatus(s);
         }).length;
+        stats.pendientes = Math.max(0, stats.asignadas - stats.entregadasTotal);
         stats.entregadasHoy = rows.filter((r) => {
           const submitted = parseDate(r.submitted_at);
           return submitted && ymdKey(submitted) === todayYmd;
@@ -95,7 +98,8 @@ async function fetchMuroStats(
           stats.porcentajeEntregadas = Math.round((stats.entregadasTotal / stats.asignadas) * 100);
         }
       } else {
-        // Revisor: total entregadas y rendimiento promedio por supervisor.
+        // Revisor: total entregadas, total asignadas y rendimiento promedio por supervisor.
+        stats.asignadas = rows.length;
         stats.entregadasTotal = rows.filter((r) => {
           const s = (r.status ?? "").toLowerCase();
           return isDeliveredStatus(s) || isCompletedStatus(s);
@@ -127,13 +131,48 @@ async function fetchMuroStats(
     /* ignore */
   }
 
-  // 2) Actividades diarias entregadas (para revisor: total global)
+  // 2) Reportes diarios realizados por todos en lo que va del mes (agrupados por turno)
   if (role === "revisor") {
     try {
-      const { count } = await client
+      const { data: dailyRows } = await client
         .from("actividades_diarias")
-        .select("id", { count: "exact", head: true });
-      stats.actividadesDiarias = count ?? 0;
+        .select("user_id, user_email, fecha, created_at, id_turno, id_puesto, id_tipo")
+        .limit(10000);
+
+      if (dailyRows) {
+        const reportKeys = new Set<string>();
+        for (const r of dailyRows as Array<{
+          user_id?: string | null;
+          user_email?: string | null;
+          fecha?: string | null;
+          created_at?: string | null;
+          id_turno?: number | null;
+          id_puesto?: number | null;
+          id_tipo?: number | null;
+        }>) {
+          const fechaMatch = /^(\d{4}-\d{2}-\d{2})/.exec((r.fecha ?? "").trim());
+          let dateKey = fechaMatch?.[1] ?? "";
+          let rowYm = dateKey ? dateKey.slice(0, 7) : "";
+          if (!rowYm) {
+            const created = parseDate(r.created_at ?? null);
+            if (!created) continue;
+            rowYm = ymKey(created);
+            dateKey = ymdKey(created);
+          }
+          if (rowYm !== currentYm) continue;
+
+          const owner = (r.user_id ?? r.user_email ?? "").trim().toLowerCase();
+          const key = [
+            owner,
+            dateKey,
+            r.id_turno ?? "",
+            r.id_puesto ?? "",
+            r.id_tipo ?? "",
+          ].join("|");
+          reportKeys.add(key);
+        }
+        stats.actividadesDiarias = reportKeys.size;
+      }
     } catch {
       /* ignore */
     }
@@ -295,14 +334,14 @@ export default async function PlatformPage() {
           <section className="flex-shrink-0 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Actividades entregadas"
-              value={stats.entregadasTotal.toLocaleString("es-MX")}
+              value={`${stats.entregadasTotal.toLocaleString("es-MX")} de ${stats.asignadas.toLocaleString("es-MX")}`}
               sub="Actividades programadas"
               tone="navy"
             />
             <StatCard
               label="Reportes diarios"
               value={stats.actividadesDiarias.toLocaleString("es-MX")}
-              sub="Módulo de actividades"
+              sub="Realizados este mes"
               tone="blue"
             />
             <div className="relative flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,20,20,0.04)] ring-1 ring-[#e6e8ec]">
@@ -347,9 +386,9 @@ export default async function PlatformPage() {
               tone="navy"
             />
             <StatCard
-              label="Entregadas hoy"
-              value={stats.entregadasHoy.toLocaleString("es-MX")}
-              sub="Actividades del día"
+              label="Actividades pendientes"
+              value={stats.pendientes.toLocaleString("es-MX")}
+              sub="Por entregar en el mes"
               tone="blue"
             />
             <div className="relative flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,20,20,0.04)] ring-1 ring-[#e6e8ec]">
