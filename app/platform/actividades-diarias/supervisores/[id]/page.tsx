@@ -306,6 +306,15 @@ export default async function SupervisorDetailPage({
             initialYear={initialYear}
             initialMonth={initialMonth}
             todayKey={todayKey}
+            showPersona
+            personas={{
+              [supervisor.id]: {
+                id: supervisor.id,
+                name: supervisor.name,
+                email: supervisor.email,
+                avatarUrl: supervisor.avatarUrl,
+              },
+            }}
           />
         </div>      </div>
     </PlatformShell>

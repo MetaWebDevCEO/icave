@@ -301,8 +301,18 @@ export type ReporteDiario = {
   turno: string;
   puesto: string;
   tipo: string;
+  userId: string;
+  persona: string;
   actividades: ActividadDiariaRow[];
 };
+
+export function personaVisible(row: Pick<ActividadDiariaRow, "user_email">): string {
+  const email = (row.user_email ?? "").trim();
+  if (!email) return "Supervisor";
+  const words = email.split("@")[0]?.split(/[._-]+/).filter(Boolean) ?? [];
+  if (words.length === 0) return email;
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
 
 export function nombreActividadVisible(row: ActividadDiariaRow) {
   return (
@@ -323,7 +333,13 @@ export function groupReportes(rows: ActividadDiariaRow[]): ReporteDiario[] {
   const groups = new Map<string, ReporteDiario>();
 
   for (const row of rows) {
-    const key = [row.fecha ?? "", row.id_turno ?? "", row.id_puesto ?? "", row.id_tipo ?? ""].join("|");
+    const key = [
+      row.user_id ?? "",
+      row.fecha ?? "",
+      row.id_turno ?? "",
+      row.id_puesto ?? "",
+      row.id_tipo ?? "",
+    ].join("|");
     const current = groups.get(key);
     if (current) {
       current.actividades.push(row);
@@ -335,6 +351,8 @@ export function groupReportes(rows: ActividadDiariaRow[]): ReporteDiario[] {
       turno: row.turno?.nombre?.trim() || "Turno sin especificar",
       puesto: row.puesto?.nombre?.trim() || "Puesto sin especificar",
       tipo: tipoVisible(row),
+      userId: row.user_id,
+      persona: personaVisible(row),
       actividades: [row],
     });
   }

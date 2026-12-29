@@ -11,7 +11,9 @@ import {
   type ActividadDiariaRow,
 } from "@/app/platform/actividades-diarias/tipos";
 import { formatCalendarDateLong } from "@/lib/calendar-date";
+import { Avatar } from "@/components/ui/avatar";
 import { ChevronLeft, ChevronRight, FileText, X } from "@/components/ui/icons";
+import type { CalendarioPersona } from "@/app/platform/actividades-diarias/calendario/personas";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
@@ -58,6 +60,19 @@ function turnoTone(turno: string): string {
   return "bg-[#f1f4f9] text-[#1f3150] border-[#d8e0ec] hover:bg-[#e5ecf7]";
 }
 
+function groupReportesByTurno(reportes: ReporteDiario[]) {
+  const groups = new Map<string, ReporteDiario[]>();
+  for (const reporte of reportes) {
+    const list = groups.get(reporte.turno) ?? [];
+    list.push(reporte);
+    groups.set(reporte.turno, list);
+  }
+  return Array.from(groups.entries()).map(([turno, grouped]) => ({
+    turno,
+    reportes: grouped,
+  }));
+}
+
 function evidenciaHref(row: ActividadDiariaRow) {
   const name = row.file_name?.trim() || row.file_path?.split("/").pop() || "evidencia.pdf";
   return `/platform/actividades-diarias/download/${encodeURIComponent(name)}?id=${row.id}`;
@@ -68,15 +83,26 @@ export function SupervisorTurnoCalendar({
   initialYear,
   initialMonth,
   todayKey,
+  title,
+  fitViewport = false,
+  personas = {},
 }: {
   rows: ActividadDiariaRow[];
   initialYear: number;
   initialMonth: number; // 0-indexed (0 = Jan)
   todayKey: string; // YYYY-MM-DD
+  showPersona?: boolean;
+  title?: string;
+  fitViewport?: boolean;
+  personas?: Record<string, CalendarioPersona>;
 }) {
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
-  const [selectedReporte, setSelectedReporte] = useState<ReporteDiario | null>(null);
+  const [selectedTurno, setSelectedTurno] = useState<{
+    dateKey: string;
+    turno: string;
+    reportes: ReporteDiario[];
+  } | null>(null);
 
   const reportes = useMemo(() => groupReportes(rows), [rows]);
 
@@ -147,17 +173,26 @@ export function SupervisorTurnoCalendar({
   };
 
   const isCurrentMonth = year === initialYear && month === initialMonth;
+  const weekCount = Math.max(1, cells.length / 7);
 
   return (
     <>
-      <section className="overflow-hidden rounded-[1.65rem] border border-[#e5e8ef] bg-white shadow-[0_2px_8px_rgba(18,32,56,0.035)]">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] px-5 py-4 sm:px-7">
+      <section
+        className={`overflow-hidden rounded-[1.65rem] border border-[#e5e8ef] bg-white shadow-[0_2px_8px_rgba(18,32,56,0.035)] ${
+          fitViewport ? "flex h-full min-h-0 flex-col" : ""
+        }`}
+      >
+        <header
+          className={`flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] ${
+            fitViewport ? "shrink-0 px-4 py-2.5 sm:px-5" : "px-5 py-4 sm:px-7"
+          }`}
+        >
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#8791a1]">
               Comportamiento mensual por turno
             </p>
             <h2 className="mt-0.5 text-base font-semibold tracking-[-0.02em] text-[#172033]">
-              Calendario de reportes · {MONTH_NAMES[month]} {year}
+              {title ?? "Calendario de reportes"} · {MONTH_NAMES[month]} {year}
             </h2>
           </div>
 
@@ -197,9 +232,9 @@ export function SupervisorTurnoCalendar({
           </div>
         </header>
 
-        <div className="p-4 sm:p-6">
+        <div className={fitViewport ? "flex min-h-0 flex-1 flex-col p-2.5 sm:p-3" : "p-4 sm:p-6"}>
           {/* Weekday headers */}
-          <div className="grid grid-cols-7 gap-1.5 pb-2">
+          <div className={`grid shrink-0 grid-cols-7 gap-1.5 ${fitViewport ? "pb-1" : "pb-2"}`}>
             {WEEKDAYS.map((dayName) => (
               <div
                 key={dayName}
@@ -211,24 +246,32 @@ export function SupervisorTurnoCalendar({
           </div>
 
           {/* Days grid */}
-          <div className="grid grid-cols-7 gap-1.5">
+          <div
+            className={`grid grid-cols-7 gap-1.5 ${fitViewport ? "min-h-0 flex-1" : ""}`}
+            style={fitViewport ? { gridTemplateRows: `repeat(${weekCount}, minmax(0, 1fr))` } : undefined}
+          >
             {cells.map((cell, idx) => {
               if (!cell.day || !cell.dateKey) {
                 return (
                   <div
                     key={`empty-${idx}`}
-                    className="min-h-[82px] rounded-xl bg-[#f9fafc] sm:min-h-[96px]"
+                    className={`rounded-xl bg-[#f9fafc] ${
+                      fitViewport ? "min-h-0" : "min-h-[82px] sm:min-h-[96px]"
+                    }`}
                   />
                 );
               }
 
               const dayReportes = reportesByDay.get(cell.dateKey) ?? [];
+              const dayTurnos = groupReportesByTurno(dayReportes);
               const isToday = cell.dateKey === todayKey;
 
               return (
                 <div
                   key={cell.dateKey}
-                  className={`flex min-h-[82px] flex-col rounded-xl border p-1.5 transition sm:min-h-[96px] sm:p-2 ${
+                  className={`flex flex-col rounded-xl border transition ${
+                    fitViewport ? "min-h-0 overflow-hidden p-1" : "min-h-[82px] p-1.5 sm:min-h-[96px] sm:p-2"
+                  } ${
                     isToday
                       ? "border-[#009ADD] bg-[#f5fbff] ring-1 ring-[#009ADD]/25"
                       : dayReportes.length > 0
@@ -238,7 +281,9 @@ export function SupervisorTurnoCalendar({
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                      className={`inline-flex items-center justify-center rounded-full font-semibold ${
+                        fitViewport ? "h-5 w-5 text-[11px]" : "h-6 w-6 text-xs"
+                      } ${
                         isToday
                           ? "bg-[#003373] text-white"
                           : dayReportes.length > 0
@@ -248,29 +293,32 @@ export function SupervisorTurnoCalendar({
                     >
                       {cell.day}
                     </span>
-                    {dayReportes.length > 0 && (
-                      <span className="hidden text-[10px] font-medium text-[#7b8494] sm:inline">
-                        {dayReportes.reduce((acc, r) => acc + r.actividades.length, 0)} act.
-                      </span>
-                    )}
                   </div>
 
-                  <div className="mt-1.5 flex flex-1 flex-col gap-1">
-                    {dayReportes.map((rep) => (
+                  <div
+                    className={`${fitViewport ? "mt-0.5 grid grid-cols-2 gap-0.5" : "mt-1.5 flex flex-1 flex-col gap-1"}`}
+                  >
+                    {dayTurnos.map((grupo) => (
                       <button
-                        key={rep.key}
+                        key={`${cell.dateKey}-${grupo.turno}`}
                         type="button"
-                        onClick={() => setSelectedReporte(rep)}
-                        title={`${rep.turno} · ${rep.actividades.length} ${
-                          rep.actividades.length === 1 ? "actividad" : "actividades"
+                        onClick={() =>
+                          setSelectedTurno({
+                            dateKey: cell.dateKey!,
+                            turno: grupo.turno,
+                            reportes: grupo.reportes,
+                          })
+                        }
+                        title={`${grupo.turno} · ${grupo.reportes.length} ${
+                          grupo.reportes.length === 1 ? "reporte" : "reportes"
                         }`}
-                        className={`flex w-full items-center justify-between gap-1 rounded-lg border px-1.5 py-1 text-left text-[11px] font-semibold leading-tight transition ${turnoTone(
-                          rep.turno,
-                        )}`}
+                        className={`flex w-full items-center justify-between gap-1 rounded-md border text-left font-semibold leading-tight transition ${
+                          fitViewport ? "px-1 py-0.5 text-[10px]" : "rounded-lg px-1.5 py-1 text-[11px]"
+                        } ${turnoTone(grupo.turno)}`}
                       >
-                        <span className="truncate">{rep.turno}</span>
+                        <span className="truncate">{grupo.turno}</span>
                         <span className="shrink-0 rounded bg-black/10 px-1 py-0.5 text-[9px] font-bold">
-                          {rep.actividades.length}
+                          {grupo.reportes.length}
                         </span>
                       </button>
                     ))}
@@ -280,20 +328,22 @@ export function SupervisorTurnoCalendar({
             })}
           </div>
 
-          <p className="mt-3 text-xs text-[#7b8494]">
-            Haz clic en cualquier turno del calendario para ver todas las actividades realizadas en ese turno.
-          </p>
+          {fitViewport ? null : (
+            <p className="mt-3 text-xs text-[#7b8494]">
+              Haz clic en cualquier turno del calendario para ver todas las actividades realizadas en ese turno.
+            </p>
+          )}
         </div>
       </section>
 
       {/* Modal con las actividades del turno seleccionado */}
-      {selectedReporte && (
+      {selectedTurno && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#081a33]/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
-          aria-label={`Actividades del turno ${selectedReporte.turno}`}
-          onClick={() => setSelectedReporte(null)}
+          aria-label={`Actividades del turno ${selectedTurno.turno}`}
+          onClick={() => setSelectedTurno(null)}
         >
           <div
             className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e2e7f0] bg-white shadow-2xl"
@@ -302,20 +352,19 @@ export function SupervisorTurnoCalendar({
             <header className="flex items-start justify-between gap-4 border-b border-[#edf0f5] bg-[#081a33] px-6 py-4 text-white">
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9FC2FF]">
-                  {formatCalendarDateLong(selectedReporte.fecha)}
+                  {formatCalendarDateLong(selectedTurno.dateKey)}
                 </p>
                 <h3 className="mt-1 truncate text-lg font-semibold tracking-[-0.02em]">
-                  {selectedReporte.turno}
+                  {selectedTurno.turno}
                 </h3>
                 <p className="mt-0.5 text-xs text-white/75">
-                  {selectedReporte.puesto} · {selectedReporte.tipo} ·{" "}
-                  {selectedReporte.actividades.length}{" "}
-                  {selectedReporte.actividades.length === 1 ? "actividad" : "actividades"}
+                  {selectedTurno.reportes.length}{" "}
+                  {selectedTurno.reportes.length === 1 ? "reporte" : "reportes"}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedReporte(null)}
+                onClick={() => setSelectedTurno(null)}
                 aria-label="Cerrar detalle del turno"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
               >
@@ -324,74 +373,99 @@ export function SupervisorTurnoCalendar({
             </header>
 
             <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-              <ul className="space-y-3">
-                {selectedReporte.actividades.map((row, index) => {
-                  const href = evidenciaHref(row);
-                  const detalle = detalleActividadLabel(row.detalle_actividad);
-                  const areaLabel =
-                    row.area?.nombre ||
-                    row.subcategoria_actividad ||
-                    row.categoria_actividad ||
-                    "Sin área";
-
+              <div className="space-y-5">
+                {selectedTurno.reportes.map((reporte) => {
+                  const persona = personas[reporte.userId];
+                  const personaName = persona?.name ?? reporte.persona;
                   return (
-                    <li
-                      key={row.id}
-                      className="rounded-xl border border-[#e7ecf4] bg-[#f8fafd] p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#003373] text-[10px] font-bold text-white">
-                              {index + 1}
-                            </span>
-                            <h4 className="text-sm font-semibold text-[#172033]">
-                              {nombreActividadVisible(row)}
-                            </h4>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-7 text-xs text-[#5f6775]">
-                            <span className="rounded-md bg-[#EAF0FB] px-2 py-0.5 text-[11px] font-medium text-[#003373]">
-                              {areaLabel}
-                            </span>
-                            {row.tipo_actividad?.nombre && (
-                              <span>{row.tipo_actividad.nombre}</span>
-                            )}
-                          </div>
-                          {detalle !== "—" && (
-                            <p className="mt-2 pl-7 text-xs leading-relaxed text-[#475467]">
-                              {detalle}
-                            </p>
-                          )}
-                        </div>
-
-                        {row.file_path ? (
-                          <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="rounded-lg bg-[#003373] px-2.5 py-1.5 text-white transition hover:bg-[#0A4A9E]"
-                            >
-                              Ver PDF
-                            </a>
-                            <a
-                              href={`${href}&disposition=attachment`}
-                              className="rounded-lg border border-[#d5dce8] bg-white px-2.5 py-1.5 text-[#344054] transition hover:bg-[#f2f4f7]"
-                            >
-                              Descargar
-                            </a>
-                          </div>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs text-[#8b94a3]">
-                            <FileText size={14} />
-                            Sin evidencia
-                          </span>
-                        )}
+                  <section key={reporte.key}>
+                    <div className="mb-3 flex items-center gap-3">
+                      <Avatar
+                        src={persona?.avatarUrl}
+                        alt={personaName}
+                        initials={personaName}
+                        className="h-10 w-10 bg-[#eaf0fb] text-xs text-[#003373]"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#172033]">{personaName}</p>
+                        <p className="truncate text-xs text-[#5f6775]">
+                          {reporte.puesto} · {reporte.tipo} · {reporte.actividades.length}{" "}
+                          {reporte.actividades.length === 1 ? "actividad" : "actividades"}
+                        </p>
                       </div>
-                    </li>
+                    </div>
+                    <ul className="space-y-3">
+                      {reporte.actividades.map((row, index) => {
+                        const href = evidenciaHref(row);
+                        const detalle = detalleActividadLabel(row.detalle_actividad);
+                        const areaLabel =
+                          row.area?.nombre ||
+                          row.subcategoria_actividad ||
+                          row.categoria_actividad ||
+                          "Sin área";
+
+                        return (
+                          <li
+                            key={row.id}
+                            className="rounded-xl border border-[#e7ecf4] bg-[#f8fafd] p-4"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#003373] text-[10px] font-bold text-white">
+                                    {index + 1}
+                                  </span>
+                                  <h4 className="text-sm font-semibold text-[#172033]">
+                                    {nombreActividadVisible(row)}
+                                  </h4>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-7 text-xs text-[#5f6775]">
+                                  <span className="rounded-md bg-[#EAF0FB] px-2 py-0.5 text-[11px] font-medium text-[#003373]">
+                                    {areaLabel}
+                                  </span>
+                                  {row.tipo_actividad?.nombre && (
+                                    <span>{row.tipo_actividad.nombre}</span>
+                                  )}
+                                </div>
+                                {detalle !== "—" && (
+                                  <p className="mt-2 pl-7 text-xs leading-relaxed text-[#475467]">
+                                    {detalle}
+                                  </p>
+                                )}
+                              </div>
+
+                              {row.file_path ? (
+                                <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="rounded-lg bg-[#003373] px-2.5 py-1.5 text-white transition hover:bg-[#0A4A9E]"
+                                  >
+                                    Ver PDF
+                                  </a>
+                                  <a
+                                    href={`${href}&disposition=attachment`}
+                                    className="rounded-lg border border-[#d5dce8] bg-white px-2.5 py-1.5 text-[#344054] transition hover:bg-[#f2f4f7]"
+                                  >
+                                    Descargar
+                                  </a>
+                                </div>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 text-xs text-[#8b94a3]">
+                                  <FileText size={14} />
+                                  Sin evidencia
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                   );
                 })}
-              </ul>
+              </div>
             </div>
           </div>
         </div>

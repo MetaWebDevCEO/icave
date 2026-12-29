@@ -8,6 +8,7 @@ import {
   type UserRole,
 } from "@/lib/platform-roles";
 import { normalizeModuleContext, sectionsForContext } from "@/app/platform/module-sections";
+import { ACTIVIDADES_MODULE_CONTEXT } from "@/app/platform/actividades-diarias/sections";
 
 function isSchemaMismatch(error: unknown) {
   if (!error) return false;
@@ -95,7 +96,11 @@ export default async function PlanificadorPage({
   }
 
   const userEmail = (user.email ?? "").trim().toLowerCase();
-  const sections = sectionsForContext(role, normalizeModuleContext((await searchParams)?.from));
+  const from = normalizeModuleContext((await searchParams)?.from);
+  if (from === ACTIVIDADES_MODULE_CONTEXT) {
+    redirect("/platform/actividades-diarias/calendario");
+  }
+  const sections = sectionsForContext(role, from);
   const assignments = await fetchPlannerAssignments(role, userEmail);
 
   return (

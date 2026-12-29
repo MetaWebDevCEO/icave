@@ -333,7 +333,7 @@ export function PlannerView({ role, assignments }: PlannerViewProps) {
             Calendario
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Fechas de creación, entrega, vencimiento y completado de las asignaciones.
+            Actividades programadas: creación, entrega, vencimiento y completado de las asignaciones.
           </p>
         </div>
         <div className="flex items-center gap-2">

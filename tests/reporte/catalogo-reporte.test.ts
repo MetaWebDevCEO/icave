@@ -69,6 +69,16 @@ describe("catalogo del reporte diario", () => {
     expect(reportes[1]?.turno).toBe("Vespertino");
   });
 
+  it("separa los reportes del mismo turno cuando pertenecen a distintos supervisores", () => {
+    const reportes = groupReportes([
+      { ...row({ id: "a" }), user_id: "sup-1", user_email: "ana.lopez@icave.mx" },
+      { ...row({ id: "b" }), user_id: "sup-2", user_email: "carlos.ruiz@icave.mx" },
+    ]);
+
+    expect(reportes).toHaveLength(2);
+    expect(reportes.map((item) => item.persona).sort()).toEqual(["Ana Lopez", "Carlos Ruiz"]);
+  });
+
   it("acepta pdf, office e imagen como evidencia", () => {
     expect(evidenceObjectName("foto.jpg")).toBe("evidencia.jpg");
     expect(evidenceObjectName("reporte.pdf")).toBe("documento.pdf");

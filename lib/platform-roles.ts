@@ -157,6 +157,7 @@ export function buildRevisorSections(): SidebarSection[] {
         { title: "Chat Directo", href: REVISOR_ROUTES.chat },
         { title: "Reporte", href: REVISOR_ROUTES.reporte },
         { title: "Matriz", href: REVISOR_ROUTES.documentos },
+        { title: "Calendario", href: REVISOR_ROUTES.planificador },
       ],
     },
     {
