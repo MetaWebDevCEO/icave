@@ -11,6 +11,7 @@ import type { ActividadDiariaRow } from "@/app/platform/actividades-diarias/tipo
 import { tipoLabel } from "@/app/platform/actividades-diarias/tipos";
 import { formatCalendarDateLong } from "@/lib/calendar-date";
 import { DashboardBoard, type BoardItem } from "@/app/platform/actividades-diarias/dashboard/dashboard-board";
+import { fetchCalendarioPersonas } from "@/app/platform/actividades-diarias/calendario/personas";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +119,19 @@ export default async function ActividadesDiariasDashboardPage() {
       : null;
 
   const rows = await fetchActividades(supabase, admin, role, user.id);
+  const personas = await fetchCalendarioPersonas({
+    client: supabase,
+    admin,
+    rows,
+    currentUser: {
+      id: user.id,
+      email: user.email ?? null,
+      user_metadata:
+        user.user_metadata && typeof user.user_metadata === "object"
+          ? (user.user_metadata as Record<string, unknown>)
+          : null,
+    },
+  });
   const todayKey = mexicoTodayKey();
   const keys = Array.from(new Set(rows.map((row) => dayKey(row.fecha)).filter(Boolean))).sort((a, b) =>
     b.localeCompare(a)
@@ -138,9 +152,12 @@ export default async function ActividadesDiariasDashboardPage() {
         esRevisor={role === "revisor"}
         fechaLabel={formatCalendarDateLong(selectedKey)}
         selectedKey={selectedKey}
+        todayKey={todayKey}
         isToday={selectedKey === todayKey}
         userLabel={user.email ?? "Usuario"}
         items={items}
+        rows={rows}
+        personas={personas}
       />
     </PlatformShell>
   );
