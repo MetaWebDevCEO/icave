@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import {
   createClient as createSupabaseAdminClient,
   type SupabaseClient,
@@ -8,8 +7,9 @@ import { createClient } from "@/utils/supabase/server";
 import { resolveRoleForUser } from "@/lib/platform-roles";
 import { PlatformShell } from "@/app/platform/platform-shell";
 import { buildActividadesSections } from "../sections";
-import { Avatar } from "@/components/ui/avatar";
-import { ChevronRight } from "@/components/ui/icons";
+import { groupReportes } from "../catalogo-reporte";
+import type { ActividadDiariaRow } from "../tipos";
+import { SupervisorCard } from "./supervisor-card";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +38,119 @@ type SupervisorCardData = {
   email: string | null;
   turno: string | null;
   avatarUrl: string | null;
+  stats: {
+    reportesMes: number;
+    actividadesMes: number;
+    extraordinarias: number;
+    evidenciaPct: number;
+    spark: number[];
+  };
 };
+
+const EXTRAORDINARIA_ID = 3;
+
+function mexicoMonthKey() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+  }).format(new Date());
+}
+
+function mexicoDayOfMonth() {
+  return Number(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Mexico_City",
+      day: "2-digit",
+    }).format(new Date()),
+  );
+}
+
+function emptySpark() {
+  return Array.from({ length: Math.max(mexicoDayOfMonth(), 1) }, () => 0);
+}
+
+function emptyStats(): SupervisorCardData["stats"] {
+  return {
+    reportesMes: 0,
+    actividadesMes: 0,
+    extraordinarias: 0,
+    evidenciaPct: 0,
+    spark: emptySpark(),
+  };
+}
+
+function statsForMonth(
+  rows: Array<{
+    user_id?: unknown;
+    fecha?: unknown;
+    id_turno?: unknown;
+    id_puesto?: unknown;
+    id_tipo?: unknown;
+    id_tipo_actividad?: unknown;
+    file_path?: unknown;
+    turno?: unknown;
+  }>,
+  userId: string,
+  monthKey: string,
+): SupervisorCardData["stats"] {
+  const monthRows = rows.filter((row) => {
+    const id = typeof row.user_id === "string" ? row.user_id.trim() : "";
+    const fecha = typeof row.fecha === "string" ? row.fecha : "";
+    return id === userId && fecha.startsWith(monthKey);
+  });
+
+  if (monthRows.length === 0) return emptyStats();
+
+  const reportesMes = groupReportes(
+    monthRows.map((row) => ({
+      id: "",
+      user_id: userId,
+      user_email: null,
+      fecha: typeof row.fecha === "string" ? row.fecha : null,
+      id_puesto: typeof row.id_puesto === "number" ? row.id_puesto : null,
+      id_turno: typeof row.id_turno === "number" ? row.id_turno : null,
+      id_tipo: typeof row.id_tipo === "number" ? row.id_tipo : null,
+      id_area: null,
+      id_tipo_actividad: typeof row.id_tipo_actividad === "number" ? row.id_tipo_actividad : null,
+      id_actividad: null,
+      puesto: null,
+      turno:
+        row.turno && typeof row.turno === "object" && "nombre" in row.turno
+          ? (row.turno as { nombre: string })
+          : null,
+      tipo: null,
+      area: null,
+      tipo_actividad: null,
+      actividad: null,
+      file_path: typeof row.file_path === "string" ? row.file_path : null,
+      file_bucket: null,
+      file_name: null,
+      file_mime: null,
+      created_at: null,
+      updated_at: null,
+    })) as ActividadDiariaRow[],
+  ).length;
+
+  const extraordinarias = monthRows.filter((row) => row.id_tipo_actividad === EXTRAORDINARIA_ID).length;
+  const conEvidencia = monthRows.filter(
+    (row) => typeof row.file_path === "string" && row.file_path.trim(),
+  ).length;
+  const spark = emptySpark();
+  for (const row of monthRows) {
+    const fecha = typeof row.fecha === "string" ? row.fecha : "";
+    const day = Number(fecha.slice(8, 10));
+    if (day >= 1 && day <= spark.length) spark[day - 1] += 1;
+  }
+
+  return {
+    reportesMes,
+    actividadesMes: monthRows.length,
+    extraordinarias,
+    evidenciaPct: Math.round((conEvidencia / monthRows.length) * 100),
+    spark,
+  };
+}
 
 function normalizeRoleCode(value: unknown) {
   return typeof value === "string" || typeof value === "number"
@@ -86,7 +198,7 @@ async function fetchSupervisores(
     client.from("profiles").select("id, user_id, role_code, rol, role, email").limit(5000),
     client
       .from("actividades_diarias")
-      .select("user_id, fecha, created_at, turno(nombre)")
+      .select("user_id, fecha, created_at, id_turno, id_puesto, id_tipo, id_tipo_actividad, file_path, turno(nombre)")
       .order("fecha", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(5000),
@@ -168,6 +280,8 @@ async function fetchSupervisores(
     if (id && turno && !latestTurnoByUser.has(id)) latestTurnoByUser.set(id, turno);
   }
 
+  const monthKey = mexicoMonthKey();
+  const activityRows = activitiesResult.data ?? [];
   const authById = new Map(authUsers.map((user) => [user.id, user]));
   const supervisorData = Array.from(supervisorIds).map((id) => {
     const user = authById.get(id);
@@ -182,6 +296,7 @@ async function fetchSupervisores(
       name: user ? displayName(user, email) : displayName({ id }, email),
       email,
       turno: latestTurnoByUser.get(id) ?? metadataText(metadata, ["turno", "shift"]),
+      stats: statsForMonth(activityRows, id, monthKey),
       avatarBucket,
       avatarPath,
       fallbackAvatar,
@@ -208,6 +323,7 @@ async function fetchSupervisores(
         email: supervisor.email,
         turno: supervisor.turno,
         avatarUrl,
+        stats: supervisor.stats,
       };
     }),
   );
@@ -263,7 +379,7 @@ export default async function ActividadesSupervisoresPage() {
               Act. Supervisores
             </h1>
             <p className="mt-1 text-[15px] text-[#5f6775]">
-              Supervisores registrados en la plataforma.
+              Supervisores registrados y su avance del mes.
             </p>
           </div>
           <span className="text-sm text-[#697386]">
@@ -272,52 +388,9 @@ export default async function ActividadesSupervisoresPage() {
         </div>
 
         {supervisores.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {supervisores.map((supervisor) => (
-              <article
-                key={supervisor.id}
-                className="rounded-2xl border border-[#e7e9ed] bg-white p-5 shadow-[0_2px_8px_rgba(18,32,56,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(18,32,56,0.08)]"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-base font-semibold tracking-[-0.02em] text-[#172033]">
-                      {supervisor.name}
-                    </h2>
-                    <span className="mt-2 inline-flex items-center rounded-full bg-[#eaf0fb] px-2.5 py-1 text-xs font-medium text-[#003373]">
-                      Supervisor
-                    </span>
-                  </div>
-                  <Avatar
-                    src={supervisor.avatarUrl}
-                    alt={supervisor.name}
-                    initials={supervisor.name}
-                    className="h-11 w-11 border-2 border-[#dce7f7] bg-[#eaf0fb] text-sm text-[#003373]"
-                  />
-                </div>
-
-                <dl className="mt-5 space-y-3 border-t border-[#f0f1f3] pt-4 text-sm">
-                  <div className="flex items-start justify-between gap-4">
-                    <dt className="shrink-0 text-[#858b98]">Turno</dt>
-                    <dd className="text-right font-medium text-[#343b49]">
-                      {supervisor.turno || "Sin turno registrado"}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-4">
-                    <dt className="shrink-0 text-[#858b98]">Correo</dt>
-                    <dd className="break-all text-right font-medium text-[#343b49]">
-                      {supervisor.email || "Sin correo registrado"}
-                    </dd>
-                  </div>
-                </dl>
-
-                <Link
-                  href={`/platform/actividades-diarias/supervisores/${supervisor.id}`}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#003373] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(0,51,115,0.16)] transition hover:bg-[#0A4A9E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#003373]/20"
-                >
-                  Ver actividades
-                  <ChevronRight size={16} />
-                </Link>
-              </article>
+              <SupervisorCard key={supervisor.id} supervisor={supervisor} />
             ))}
           </div>
         ) : (
