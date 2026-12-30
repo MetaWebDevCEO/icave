@@ -184,13 +184,6 @@ async function deleteAssignment(formData: FormData) {
     );
   }
 
-  if (!row.revisor_id || row.revisor_id !== user.id) {
-    redirect(
-      "/platform/task?error=" +
-        encodeURIComponent("Solo puedes eliminar las asignaciones que tú creaste.")
-    );
-  }
-
   const storageClient = admin ?? supabase;
 
   if (row.attachment_path) {

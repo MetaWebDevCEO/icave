@@ -290,15 +290,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const canAccess =
-    role === "revisor" &&
-    (row.revisor_id ? row.revisor_id === user.id : true);
+  const canAccess = role === "revisor";
 
   if (!canAccess) {
     return new NextResponse(
       errorHtml(
         "Sin permisos",
-        "Solo puedes descargar las asignaciones que tú revisas.",
+        "Solo los revisores pueden ver esta entrega.",
         fallbackUrl
       ),
       { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } }

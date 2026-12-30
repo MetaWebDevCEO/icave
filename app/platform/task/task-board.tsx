@@ -515,10 +515,7 @@ export function TaskBoard({
     <>
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {tasks.map((t) => {
-          const canDelete =
-            role === "revisor" &&
-            t.revisor_id &&
-            t.revisor_id === currentUserId;
+          const canDelete = role === "revisor";
           const description = getVisibleDescription(t.description);
           const files = parseSubmissionFiles(t);
           const evidenceCount = files.length;
@@ -1338,9 +1335,7 @@ export function TaskBoard({
                   </section>
                 )}
 
-                {role === "revisor" &&
-                  selected.revisor_id &&
-                  selected.revisor_id === currentUserId && (
+                {role === "revisor" && (
                     <section>
                       <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-red-600 dark:text-red-400">
                         Zona de peligro

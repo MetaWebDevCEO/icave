@@ -516,13 +516,6 @@ export default async function RevisorTaskPage({
       );
     }
 
-    if (!row.revisor_id || row.revisor_id !== user.id) {
-      redirect(
-        `${BASE_PATH}?error=` +
-          encodeURIComponent("Solo puedes eliminar las asignaciones que tú creaste.")
-      );
-    }
-
     if (row.attachment_path) {
       const storageClient = admin ?? supabase;
       await storageClient.storage
